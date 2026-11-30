@@ -266,6 +266,22 @@ details.more .menu .btn{text-align:left;background:#f4f6fb;white-space:nowrap}
 .ch.big.oxb{font-size:5.2rem;min-height:150px;font-weight:900;line-height:1}
 .bar.thick.none{display:none}
 input[type=date]{padding:11px 12px;border:2px solid var(--line);border-radius:12px;font:inherit;background:#fff;color:var(--ink)}
+
+.pvwrap{position:fixed;inset:0;z-index:900;background:var(--bg,#f4f5fb);overflow:auto;-webkit-overflow-scrolling:touch}
+.pvbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:#4f46e5;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.pvbar b{flex:1 1 160px;font-size:16px}.pvbar .btn{min-height:40px}
+.pvin{max-width:820px;margin:0 auto;padding:12px 12px 60px}
+.pvq{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.pvq .pn{font-weight:900;color:#4f46e5;margin-bottom:6px}.pvq img{max-width:100%;border-radius:8px;margin:6px 0}
+.pvq .pt{font-size:18px;font-weight:700;margin-bottom:8px;white-space:pre-wrap}.pvq .pt.dim{color:var(--mute);font-weight:600}
+.pvch{display:flex;flex-wrap:wrap;gap:8px}.pvch button{flex:1 1 140px;min-height:52px;font-size:19px;font-weight:800;border:2px solid var(--line);background:#fff;border-radius:12px;cursor:pointer}
+.pvch button.sel{border-color:#4f46e5;background:#eef0ff}.pvch button.ok{border-color:#22c55e;background:#dcfce7}.pvch button.bad{border-color:#ef4444;background:#fee2e2}
+.pvq input[type=text]{width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:2px solid var(--line);border-radius:12px}
+.pvq input.ok{border-color:#22c55e;background:#dcfce7}.pvq input.bad{border-color:#ef4444;background:#fee2e2}
+.pva{display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:#ecfdf5;color:#166534;font-weight:700}.pvshow .pva{display:block}
+.pvshow .pinl.ok,.pvshow .shinl.ok{background:#dcfce7 !important;border-color:#22c55e !important}.pvshow .shinl.bad{background:#fee2e2 !important;border-color:#ef4444 !important}
+.pvtag{display:none;position:absolute;font-size:12px;font-weight:800;background:#166534;color:#fff;border-radius:5px;padding:1px 6px;white-space:nowrap;z-index:3}.pvshow .pvtag{display:block}
+select.shinl{appearance:none;-webkit-appearance:none;cursor:pointer}
 @media(max-width:560px){
  details.more .menu{left:0;right:auto;max-width:calc(100vw - 24px)}
  .tools.tbar{width:100%}.tools.tbar>.btn,.tools.tbar>details.more{flex:1 1 calc(50% - 4px);min-width:0}
@@ -1031,6 +1047,7 @@ function renderSetup() {
     ${qTableHTML()}
     <div class="note">${E.mode === 'web' ? '문제·보기·이미지는 학생 화면에 나와요.' : '흐리게 보이는 칸(문제·보기·이미지)은 PPT로 보여주므로 학생에게 나오지 않아요.'} ${E.grading === 'auto' ? '자동 채점이라 정답은 꼭 필요해요(*).' : '정답은 선택이에요. 적어 두면 채점할 때 “추천 ⭕”으로 표시돼요.'}</div>`}
   </div>
+  ${self ? '' : '<button class="btn big" data-act="quizPreview">👀 미리보기</button>'}
   <button class="btn primary big" data-act="saveRoom">${E.code ? '저장하기' : '저장하고 퀴즈방 열기'}</button>
   <div id="setup-err" class="err"></div></div>`;
 }
@@ -1729,6 +1746,16 @@ const A = {
   shLib() { renderSheets(); },
   shNew() { E = { sheet: true, sid: null, title: '', np: 0, newPages: [], mode: 'ppt', input: 'text', grading: 'auto', points: 10, rows: [] }; renderSheetEdit(); },
   shEdit(el) { sheetEditOpen(el.dataset.id); },
+  shPreview(el) { pvSheetLib(el.dataset.id); },
+  shPreviewEdit() { if (!E) return; pvSheet(E.title || '평가지', sheetPagesView(), E.rows); },
+  quizPreview() { pvQuiz(); },
+  pvClose() { pvClose(); },
+  pvAns() { const w = document.getElementById('pv'); if (!w) return; w.classList.toggle('pvshow'); const b = w.querySelector('[data-act="pvAns"]'); if (b) b.textContent = w.classList.contains('pvshow') ? '🙈 정답 숨기기' : '✅ 정답 보기'; pvMark(); },
+  pvPick(el) {
+    if (!PV) return; const i = el.dataset.i, q = PV.qs[i], v = el.dataset.v;
+    if (q.type === 'mc' && isMultiAns(q.answer)) { const s = new Set(String(PV.ans[i] || '').split(',').filter(Boolean)); s.has(v) ? s.delete(v) : s.add(v); PV.ans[i] = [...s].sort().join(','); } else PV.ans[i] = PV.ans[i] == v ? '' : v;
+    pvMark();
+  },
   shOpen(el) { sheetRoomOpen(el.dataset.id); },
   async shDel(el) {
     if (!confirm('이 평가지를 보관함에서 완전히 삭제할까요?\n(이미 저장된 퀴즈 기록은 남아요)')) return;
@@ -2003,7 +2030,7 @@ async function renderSheets() {
   if (view !== 'sheets') return;
   const L = Object.entries(idx).map(([id, v]) => Object.assign({ id }, v)).sort((a, b) => b.at - a.at), b = $('#sh-body');
   b.className = 'card';
-  b.innerHTML = L.length ? L.map(v => `<div class="grp"><div class="gn" style="flex:1 1 200px"><b style="font-size:16px;color:var(--ink)">${esc(v.title)}</b><br>${v.np}쪽 · ${v.nq}문항 · ${esc(v.date || '')}</div><button class="btn primary" data-act="shOpen" data-id="${esc(v.id)}">▶ 퀴즈 열기</button><button class="btn" data-act="shEdit" data-id="${esc(v.id)}">✏️ 수정</button><button class="btn danger" data-act="shDel" data-id="${esc(v.id)}">🗑</button></div>`).join('') : '<div class="muted center">아직 올린 평가지가 없어요.<br>PDF나 그림을 올려 보세요.</div>';
+  b.innerHTML = L.length ? L.map(v => `<div class="grp"><div class="gn" style="flex:1 1 200px"><b style="font-size:16px;color:var(--ink)">${esc(v.title)}</b><br>${v.np}쪽 · ${v.nq}문항 · ${esc(v.date || '')}</div><button class="btn primary" data-act="shOpen" data-id="${esc(v.id)}">▶ 퀴즈 열기</button><button class="btn" data-act="shPreview" data-id="${esc(v.id)}">👀 미리보기</button><button class="btn" data-act="shEdit" data-id="${esc(v.id)}">✏️ 수정</button><button class="btn danger" data-act="shDel" data-id="${esc(v.id)}">🗑</button></div>`).join('') : '<div class="muted center">아직 올린 평가지가 없어요.<br>PDF나 그림을 올려 보세요.</div>';
 }
 function renderSheetEdit() {
   detach(); view = 'sheetEdit';
@@ -2020,8 +2047,78 @@ function renderSheetEdit() {
   </div>
   <div class="card"><h3>③ 번호별 유형 · 정답</h3><div class="note">평가지에 문제가 있으니 번호·유형·정답·배점만 정하면 돼요.</div>${qTableHTML()}</div>
   ${bxCardHTML()}
+  <button class="btn big" data-act="shPreviewEdit">👀 미리보기</button>
   <button class="btn primary big" data-act="shSave">저장하기</button><div id="setup-err" class="err"></div></div>`;
   bxUpdateUI();
+}
+
+/* ---------- 미리보기 (저장·방 만들기 없이 학생 화면을 먼저 볼 수 있어요) ---------- */
+let PV = null;
+function pvClose() { const w = document.getElementById('pv'); if (w) w.remove(); document.body.classList.remove('noscroll'); PV = null; }
+function pvOpen(title, inner) {
+  const keep = PV; pvClose(); PV = keep; const w = document.createElement('div'); w.id = 'pv'; w.className = 'pvwrap';
+  w.innerHTML = `<div class="pvbar"><b>👀 미리보기 · ${esc(title)}</b><button class="btn" data-act="pvAns">✅ 정답 보기</button><button class="btn" data-act="pvClose">닫기 ✕</button></div><div class="pvin" id="pv-in">${inner}</div>`;
+  document.body.appendChild(w); document.body.classList.add('noscroll');
+  w.addEventListener('input', pvInput); w.addEventListener('change', pvInput);
+}
+function pvOk(q, v) {   // 정답이면 true, 틀리면 false, 선생님이 채점하는 문제는 null
+  if (q.type === 'essay') return null; v = v == null ? '' : String(v); if (!v.trim()) return false;
+  if (q.type === 'ox') return splitAns(q.answer).map(oxNorm).includes(v === '1' ? 'O' : v === '2' ? 'X' : '');
+  if (q.type === 'mc' && isMultiAns(q.answer)) return v.split(',').filter(Boolean).sort().join(',') === String(q.answer).split(/[,，]/).map(s => s.trim()).sort().join(',');
+  return grade(q, v);
+}
+function pvInput(e) {
+  const el = e.target, i = el.dataset.i; if (i === undefined || !PV) return; PV.ans[i] = el.value; pvMark();
+}
+function pvMark() {
+  const w = document.getElementById('pv'); if (!w || !PV) return;
+  PV.qs.forEach((q, i) => {
+    const o = pvOk(q, PV.ans[i]);
+    w.querySelectorAll(`[data-i="${i}"]`).forEach(el => { if (el.matches('input,select,textarea')) { el.classList.toggle('ok', o === true); el.classList.toggle('bad', o === false); } });
+    w.querySelectorAll(`.pvch[data-i="${i}"] button`).forEach(b => { const on = String(PV.ans[i] || '').split(',').includes(b.dataset.v); b.classList.toggle('sel', on); b.classList.toggle('ok', w.classList.contains('pvshow') && on && o === true); b.classList.toggle('bad', w.classList.contains('pvshow') && on && o === false); });
+  });
+}
+function pvQuiz() {
+  if (!E) return; const qs = rowsToQs(E.rows || [], E.points || 10).filter(q => q.text || q.answer || q.choices.length || q.nChoices || q.image);
+  if (!qs.length) return toast('먼저 문제를 한 개 이상 입력해 주세요');
+  const web = E.mode === 'web'; PV = { qs, ans: {} };
+  const h = qs.map((q, i) => {
+    const info = qInfo(q), key = q.type === 'ox' ? 'O/X' : '';
+    let body;
+    if (q.type === 'essay') body = `<textarea class="sh-in" data-i="${i}" rows="3" style="width:100%;box-sizing:border-box;font-size:18px;padding:10px;border-radius:12px;border:2px solid var(--line)" placeholder="서술형은 선생님이 채점해요"></textarea>`;
+    else if (q.type === 'ox') body = `<div class="pvch" data-i="${i}"><button data-act="pvPick" data-i="${i}" data-v="1">O</button><button data-act="pvPick" data-i="${i}" data-v="2">X</button></div>`;
+    else if (info.kind === 'choice') body = `<div class="pvch" data-i="${i}">${Array.from({ length: info.n }, (_, j) => `<button data-act="pvPick" data-i="${i}" data-v="${j + 1}">${esc(web && q.choices[j] ? q.choices[j] : CIRC9[j])}</button>`).join('')}</div>`;
+    else body = `<input type="text" data-i="${i}" autocomplete="off" placeholder="정답 입력">`;
+    return `<div class="pvq"><div class="pn">${i + 1}번 ${key}</div>${q.text ? `<div class="pt ${web ? '' : 'dim'}">${esc(q.text)}</div>` : (web ? '' : '<div class="pt dim">(PPT로 보여주는 문제)</div>')}${web && safeImg(q.image) ? `<img src="${safeImg(q.image)}" alt="">` : ''}${body}<div class="pva">정답: ${esc(dispAnswer(q) || '(없음)')}${q.explanation ? ' · ' + esc(q.explanation) : ''}</div></div>`;
+  }).join('');
+  pvOpen(E.title || '퀴즈', h + `<div class="muted center" style="margin-top:8px">${web ? '학생에게 보이는 모양이에요.' : '학생 화면에는 문제 글이 없고 답 입력칸만 나와요.'} 여기서 한 답은 저장되지 않아요.</div>`);
+}
+function pvSheet(title, pages, rows) {
+  const qs = rowsToQs(rows || [], 10); if (!pages.length) return toast('평가지 파일이 없어요');
+  PV = { qs, ans: {} };
+  const inl = pi => qs.map((q, i) => {
+    const b = q.box; if (!b || b.p !== pi) return '';
+    const st = boxStyle(b), lb = esc(q.label || String(i + 1)), tag = `<span class="pvtag" style="left:${b.x}%;top:${b.y + b.h}%">${esc(dispAnswer(q) || '(선생님 채점)')}</span>`;
+    const info = qInfo(q);
+    if (q.type === 'ox' || (info.kind === 'choice' && !isMultiAns(q.answer))) {
+      const opts = q.type === 'ox' ? ['O', 'X'] : Array.from({ length: info.n }, (_, j) => optLabel(q, j));
+      return `<select class="shinl" data-i="${i}" style="${st}"><option value=""></option>${opts.map((o, j) => `<option value="${j + 1}">${esc(o)}</option>`).join('')}</select>${tag}`;
+    }
+    if (q.type === 'essay') return `<textarea class="sh-in shinl essay" data-i="${i}" placeholder="${lb}" style="${st}"></textarea>${tag}`;
+    return `<input class="sh-in shinl" data-i="${i}" placeholder="${isMultiAns(q.answer) ? '예: 2,3' : lb}" autocomplete="off" spellcheck="false" style="${st}">${tag}`;
+  }).join('');
+  const h = pages.map((d, i) => `<div class="shpg ld"><div class="shin"><img src="${safeImg(d)}" onload="shFitInl()" alt="${i + 1}쪽">${inl(i)}</div><span class="pgno">${i + 1} / ${pages.length}</span></div>`).join('');
+  pvOpen(title, h + '<div class="muted center">노란 칸을 눌러 답을 써 보세요. 여기서 한 답은 저장되지 않아요.</div>');
+  setTimeout(shFitInl, 150);
+}
+async function pvSheetLib(sid) {
+  try {
+    const v = (await db.ref(`quizboard/_sheetidx/${sid}`).once('value')).val(); if (!v) return toast('평가지를 찾지 못했어요');
+    toast('평가지를 불러오는 중…');
+    const key = toArr((await db.ref(`quizboard/_sheets/${sid}/key`).once('value')).val()), pages = [];
+    for (let i = 0; i < v.np; i++) pages.push(SHEET_CACHE[sid] && SHEET_CACHE[sid][i] || (await db.ref(`quizboard/_sheets/${sid}/pages/${i}`).once('value')).val());
+    pvSheet(v.title, pages, key);
+  } catch (e) { toast('불러오지 못했어요. 연결을 확인해 주세요.'); }
 }
 /* ---------- 평가지 안의 답칸 위치 정하기 ---------- */
 const sheetPagesView = () => (E.newPages && E.newPages.length ? E.newPages : E.curPages) || [];
