@@ -44,7 +44,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri)}
 .shpg{position:relative;background:#eef0f8;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;min-height:220px;overflow:hidden}
 .shpg.ld{background:#fff;min-height:0}
 .shpg img{width:100%;display:block;cursor:zoom-in}
-.shpg.zm{overflow:auto}.shpg .shin{position:relative}.shpg.zm .shin{width:230%}.shpg.zm img{cursor:zoom-out}
+.shpg{overflow:auto;-webkit-overflow-scrolling:touch}.shpg .shin{position:relative;width:calc(var(--zm,1)*100%)}.shpg img{cursor:grab}
+#zmbar{display:none;position:fixed;right:12px;bottom:14px;z-index:200;background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.2);padding:4px;gap:2px;align-items:center}
+body:has(.shpg) #zmbar{display:flex}#zmbar button{border:0;background:transparent;font-size:20px;font-weight:700;width:40px;height:40px;border-radius:50%;cursor:pointer;color:var(--ink,#222)}#zmbar button:active{background:#eef0f8}#zmbar span{min-width:48px;text-align:center;font-size:13px;font-weight:700}
+.shpg.pan{cursor:grabbing}.shpg.pan img{cursor:grabbing}
 .shinl{position:absolute;box-sizing:border-box;background:rgba(255,246,190,.6);border:2px dashed #f59e0b;border-radius:6px;color:#1d4ed8;font-weight:800;text-align:center;padding:0 4px;line-height:1;font-family:inherit;z-index:2;min-width:0}
 .shch{cursor:pointer;display:flex;align-items:center;justify-content:center}
 .shch:empty::before{content:attr(data-n);color:#c58a1b;font-weight:700;opacity:.75}
@@ -130,6 +133,7 @@ textarea.shinl{height:auto}
 .brow .ok{color:var(--mute);font-size:13px}.brow .sc{font-weight:900;color:var(--pri);min-width:56px;text-align:right}
 .brow .x{border:0;background:transparent;color:var(--mute);cursor:pointer;font-size:14px}
 .chip{background:#fff;border-radius:99px;padding:6px 14px;font-weight:800;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.chip2 .x{border:0;background:transparent;color:#9aa0a6;font-size:13px;font-weight:700;cursor:pointer;padding:0 0 0 6px;margin-left:2px}.chip2 .x:hover{color:#e11d48}
 .chip2{display:inline-block;background:#fff;border:2px solid var(--line);border-radius:99px;padding:4px 12px;margin:3px;font-weight:700}
 .shead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 .qtext{font-size:22px;font-weight:800;margin:10px 0 14px;white-space:pre-wrap}
@@ -418,6 +422,7 @@ details.more .menu .btn{justify-content:flex-start;background:#f3f6f4}
 </head>
 <body>
 <div id="app"></div>
+<div id="zmbar" aria-label="확대·축소"><button data-act="zmOut" aria-label="축소">−</button><span id="zmv">100%</span><button data-act="zmIn" aria-label="확대">＋</button><button data-act="zmReset" aria-label="원래 크기" style="font-size:13px;width:auto;padding:0 10px;border-radius:20px">맞춤</button></div>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -578,7 +583,12 @@ function accepted(q) {
 }
 function grade(q, val) {
   const u = normA(val); if (!u) return false;
-  return accepted(q).some(a => a === u || (isNum(a) && isNum(u) && Number(a) === Number(u)));
+  return accepted(q).some(a => {
+    if (a === u || (isNum(a) && isNum(u) && Number(a) === Number(u))) return true;
+    const m = a.match(/^(면|점|선분)(.+)$/);   // "면 가나다" 정답: "면 가, 면 나, 면 다" · "가,나,다" 처럼 면(점·선분)을 반복하거나 빼고 써도 인정
+    if (m && /^[^0-9]/.test(m[2])) { const r = u.split(m[1]).join(''); return r === m[2]; }
+    return false;
+  });
 }
 function dispAnswer(q) {
   const info = qInfo(q);
@@ -605,12 +615,13 @@ function totalExcept(p, ex) { let s = 0; entriesOf(p.scores).forEach(([k, v]) =>
 const namedPlayers = v => { const o = {}; entriesOf(v).forEach(([k, p]) => { if (p && p.name) o[k] = p; }); return o; };   // 나간 학생(left)도 포함
 const cleanPlayers = v => { const o = {}; entriesOf(v).forEach(([k, p]) => { if (p && p.name && !p.left) o[k] = p; }); return o; };   // 화면에 보이는 명단
 const aliasMap = async () => (await db.ref('quizboard/_archive/alias').once('value')).val() || {};   // 선생님이 "같은 학생"으로 묶은 이름들
+const stuKey = (am, p) => { const k = p.no ? 'no' + p.no : nameKey(p.n); return (am[k] && am[k].k) || k; };   // 번호가 있으면 번호로, 없으면 이름으로 학생을 알아봐요
 const resolveKey = (am, n) => { const k = nameKey(n); return (am[k] && am[k].k) || k; };
 const nameKey = n => encodeURIComponent(normS(n)).replace(/\./g, '%2E') || '_';
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const dayLabel = s => { const d = new Date(s + 'T00:00:00'); return isNaN(d) ? s : s + ' (' + '일월화수목금토'[d.getDay()] + ')'; };
 function ranked(players) {
-  const arr = entriesOf(players).map(([id, p]) => ({ id, name: p.name || '?', score: +p.score || 0, ok: okCount(p), on: p.on !== false }));
+  const arr = entriesOf(players).map(([id, p]) => ({ id, name: p.name || '?', no: String(p.no || ''), score: +p.score || 0, ok: okCount(p), on: p.on !== false }));
   arr.sort((a, b) => b.score - a.score || b.ok - a.ok || byName(a, b));
   let prev = null, rank = 0;
   arr.forEach((p, i) => { if (prev === null || p.score !== prev) { rank = i + 1; prev = p.score; } p.rank = rank; });
@@ -752,31 +763,36 @@ function renderHome() {
   app.innerHTML = `
   <div class="wrap narrow">
     <button class="gear" data-act="teacher" aria-label="교사용"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <div class="hero">${LOGO}<p style="margin-top:10px">선생님이 알려준 방 코드와 내 이름을 써요</p></div>
+    <div class="hero">${LOGO}<p style="margin-top:10px">선생님이 알려준 방 코드와 내 번호, 아이디를 써요</p></div>
     <div class="card">
       <label for="j-code" style="margin-top:0">방 코드</label><input id="j-code" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="4자리 숫자" value="${esc(room || LS.get('quizcode', ''))}">
-      <label for="j-name">이름</label><input id="j-name" type="text" maxlength="14" autocomplete="off" placeholder="예: 김민지" value="${esc(LS.get('quizname', ''))}">
+      <label for="j-no">내 번호 <span class="muted" style="font-weight:400">(출석 번호 · 기록이 이 번호로 모여요)</span></label><input id="j-no" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(LS.get('quizno', ''))}">
+      <label for="j-name">아이디</label><input id="j-name" type="text" maxlength="14" autocomplete="off" value="${esc(LS.get('quizname', ''))}">
       <button class="btn primary big" data-act="join">입장하기</button>
       <div id="j-err" class="err"></div>
     </div>
   </div>`;
 }
 let joining = false;
-async function joinRoom(code, name, silent) {
+async function joinRoom(code, name, silent, no) {
   if (joining) return; joining = true;
   const btn = silent ? null : document.querySelector('[data-act="join"]');
   if (btn) { btn.disabled = true; btn.textContent = '입장하는 중…'; }
   let to;
-  try { await Promise.race([joinRoomRaw(code, name, silent), new Promise((_, rej) => { to = setTimeout(() => rej(new Error('timeout')), 15000); })]); }
+  try { await Promise.race([joinRoomRaw(code, name, silent, no), new Promise((_, rej) => { to = setTimeout(() => rej(new Error('timeout')), 15000); })]); }
   catch (e) { const er = $('#j-err'); if (er) er.textContent = '연결이 느려요. 와이파이를 확인하고 다시 눌러 주세요.'; }
   clearTimeout(to); joining = false;
   if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '입장하기'; }
 }
-async function joinRoomRaw(code, name, silent) {
+async function joinRoomRaw(code, name, silent, no) {
   const err = $('#j-err');
   const fail = m => { if (silent) { LS.del('quizsess'); renderHome(); } else if (err) err.textContent = m; };
   if (!/^\d{3,6}$/.test(code)) return fail('방 코드를 숫자로 입력해 주세요.');
-  if (!name) return fail('이름을 입력해 주세요.');
+  no = String(no || '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+  const rawName = name;
+  if (!silent && !no) return fail('내 번호(출석 번호)를 숫자로 입력해 주세요.');
+  if (no) { const pre = no + '번'; name = !name ? pre : name.replace(/\s+/g, '').startsWith(pre) ? name : pre + ' ' + name; }   // 화면에는 "7번 김민지"처럼 보여요
+  if (!name) return fail('번호와 아이디를 입력해 주세요.');
   try {
     const meta = (await db.ref(`quizboard/${code}/meta`).once('value')).val();
     if (!meta) return fail('그런 방이 없어요. 코드를 다시 확인해 주세요.');
@@ -785,7 +801,7 @@ async function joinRoomRaw(code, name, silent) {
     const players = namedPlayers((await db.ref(`quizboard/${code}/players`).once('value')).val());
     if (pid && !players[pid]) pid = null;
     if (!pid) {
-      const same = entriesOf(players).find(([, p]) => normS(p.name) === normS(name));
+      const same = (no && entriesOf(players).find(([, p]) => String(p.no || '') === no)) || entriesOf(players).find(([, p]) => normS(p.name) === normS(name)) || (rawName && entriesOf(players).find(([, p]) => !p.no && normS(p.name) === normS(rawName)));   // 같은 번호면 같은 학생
       if (same) {   // 같은 이름이면 기존 자리를 이어받아요 (접속 중인 이름일 때만 한 번 확인)
         if (same[1].on === true && !silent && !confirm('같은 이름의 학생이 지금 접속 중이에요.\n내가 맞다면 [확인]을 눌러 이어서 해요.')) return fail('이름 앞에 번호를 붙여 다시 입장해 주세요. (예: 3번 홍길동)');
         pid = same[0];
@@ -793,10 +809,10 @@ async function joinRoomRaw(code, name, silent) {
     }
     if (!pid) {
       pid = db.ref(`quizboard/${code}/players`).push().key;
-      await db.ref(`quizboard/${code}/players/${pid}`).set({ name, score: 0, joinedAt: TS });
-    }
+      await db.ref(`quizboard/${code}/players/${pid}`).set(Object.assign({ name, score: 0, joinedAt: TS }, no ? { no } : {}));
+    } else if (no && players[pid] && (players[pid].name !== name || String(players[pid].no || '') !== no)) await db.ref(`quizboard/${code}/players/${pid}`).update({ name, no });   // 별명을 바꿔도 같은 번호면 같은 학생
     if (players[pid] && players[pid].left) await db.ref(`quizboard/${code}/players/${pid}/left`).remove();   // 나갔던 학생이 돌아오면 점수 그대로 복구
-    LS.set('quizname', name); LS.set('quizcode', code); LS.set('quizsess', { code, pid, name, at: Date.now() });
+    LS.set('quizname', name.replace(/^\d+번\s*/, '')); LS.set('quizcode', code); if (no) LS.set('quizno', no); LS.set('quizsess', { code, pid, name, no, at: Date.now() });
     startStudent(code, pid, name);
   } catch (e) { fail('접속에 실패했어요. 잠시 후 다시 시도해 주세요.'); }
 }
@@ -1638,7 +1654,7 @@ async function saveRecord() {
   const ps = list.map(p => {
     const pp = players[p.id];
     return {
-      n: p.name, s: p.score, k: p.ok, r: p.rank,
+      n: p.name, no: p.no || '', s: p.score, k: p.ok, r: p.rank,
       q: T.qs.map((q, i) => {
         const a = qOf(A, i)[p.id], o = entriesOf(pp.oks).find(([k]) => k == i), s = entriesOf(pp.scores).find(([k]) => k == i);
         const ov = o ? +o[1] : -1; if (o) { totSum++; if (ov === 1) okSum++; }
@@ -1655,7 +1671,7 @@ async function saveRecord() {
   let am = {}; try { am = await aliasMap(); } catch (e) { }
   ps.forEach(p => {
     const x = []; p.q.forEach((c, i) => { if (c.o === 0) x.push(i + 1); });
-    u[`quizboard/_archive/students/${resolveKey(am, p.n)}/${id}`] = { n: p.n, t: m.title, d: date, at: rec.at, s: p.s, k: p.k, nq: qs.length, r: p.r, np: ps.length, sr: !!m.showRank, x };
+    u[`quizboard/_archive/students/${stuKey(am, p)}/${id}`] = { n: p.n, no: p.no || '', t: m.title, d: date, at: rec.at, s: p.s, k: p.k, nq: qs.length, r: p.r, np: ps.length, sr: !!m.showRank, x };
   });
   await db.ref().update(u);
   toast('퀴즈 결과가 기록으로 저장됐어요');
@@ -1781,7 +1797,7 @@ function stuMergeHTML(s) {   // 같은 학생으로 묶기: 퀴즈마다 이름�
   const chips = s.others.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="muted" style="font-size:13px">함께 묶인 이름</span>` + s.others.map(n => `<span class="chip2">${esc(n)} <button class="btn sm ghost" data-act="stuSplit" data-a="${esc(nameKey(n))}" title="따로 분리">분리</button></span>`).join('') + '</div>' : '';
   const others = STU.list.filter(x => x.key !== s.key);
   const pick = STU.merge ? `<div class="card" style="background:var(--bg2,#f6f7fb)"><b>${esc(s.name)}와(과) 같은 학생인 이름을 모두 골라 주세요</b><div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0">${others.length ? others.map(x => `<label class="chip2" style="cursor:pointer"><input type="checkbox" data-mk="${esc(x.key)}"> ${esc(x.name)} <span class="muted" style="font-size:12px">${x.cnt}회</span></label>`).join('') : '<span class="muted">합칠 다른 이름이 없어요</span>'}</div><div class="row"><button class="btn primary" data-act="stuMergeGo">합치기</button><button class="btn ghost" data-act="stuMergeToggle">취소</button></div></div>` : '';
-  return `${chips}<div class="row" style="margin-bottom:8px"><button class="btn sm" data-act="stuMergeToggle">이 학생과 같은 사람 합치기</button></div>${pick}`;
+  return `${chips}<div class="row" style="margin-bottom:8px"><button class="btn sm" data-act="stuSetNo" data-k="${esc(s.key)}">번호 지정</button> <button class="btn sm" data-act="stuMergeToggle">이 학생과 같은 사람 합치기</button></div>${pick}`;
 }
 function drawStudents() {
   if (view !== 'students' || !STU) return;
@@ -1843,7 +1859,7 @@ async function exportRes() {
 
 /* ---------- 이벤트 ---------- */
 const A = {
-  join() { joinRoom(($('#j-code').value || '').trim(), ($('#j-name').value || '').trim()); },
+  join() { joinRoom(($('#j-code').value || '').trim(), ($('#j-name').value || '').trim(), false, ($('#j-no').value || '').trim()); },
   teacher() { teacherEnter(); },
   async leave() {
     if (S) {
@@ -1957,7 +1973,7 @@ const A = {
     entriesOf(T.players).forEach(([id, p]) => { if (okOfP(p, i) >= 0) return; const sc = {}; entriesOf(p.scores).forEach(([k, v]) => { sc[k] = +v; }); sc[i] = q.points; u[`players/${id}/oks/${i}`] = 1; u[`players/${id}/scores/${i}`] = q.points; u[`players/${id}/score`] = Object.values(sc).reduce((t, v) => t + v, 0); });
     if (Object.keys(u).length) { await baseRef().update(u); shResaveSoon(); }
   },
-  shZoom(el) { el.closest('.shpg').classList.toggle('zm'); },
+  zmIn() { zmSet(ZM + .5); }, zmOut() { zmSet(ZM - .5); }, zmReset() { zmSet(1); },
   shPick(el) {
     const i = el.dataset.i, v = el.dataset.v; if (!S || !S.sh || !S.state || S.state.phase !== 'open') return;
     shSet(i, shNext(i, v));
@@ -1985,6 +2001,19 @@ const A = {
   recBack() { renderRecords(); },
   recOpen(el) { renderRecord(el.dataset.id); },
   stuView() { renderStudents(); },
+  async stuSetNo(el) {   // 이미 있는 학생 기록을 번호 학생으로 옮겨요 (그 번호 기록이 있으면 하나로 합쳐져요)
+    const s = STU.list.find(x => x.key === el.dataset.k); if (!s) return;
+    const v = prompt(`'${s.name}' 기록 ${s.cnt}개를 몇 번 학생으로 넣을까요?\n(숫자만 입력. 그 번호 기록이 이미 있으면 함께 합쳐져요)`, s.key.startsWith('no') ? s.key.slice(2) : '');
+    if (v === null) return; const no = String(v).replace(/[^\d]/g, '').replace(/^0+(?=\d)/, ''); if (!no) return toast('번호를 숫자로 입력해 주세요');
+    const nk = 'no' + no; if (nk === s.key) return toast('이미 그 번호예요');
+    try {
+      const P = 'quizboard/_archive/', am = await aliasMap(), u = {};
+      s.rs.forEach(r => { const o = Object.assign({}, r); delete o.id; o.no = no; u[`${P}students/${nk}/${r.id}`] = o; u[`${P}students/${s.key}/${r.id}`] = null; });
+      u[`${P}alias/${s.key}`] = { k: nk };
+      Object.entries(am).forEach(([a, x]) => { if (x && x.k === s.key) u[`${P}alias/${a}`] = { k: nk }; });
+      await db.ref().update(u); toast(`${no}번 학생으로 넣었어요`); renderStudents(nk);
+    } catch (e) { toast('옮기지 못했어요. 다시 시도해 주세요'); }
+  },
   stuMergeToggle() { STU.merge = !STU.merge; drawStudents(); },
   async stuMergeGo() {
     const base = STU.list.find(x => x.key === STU.sel), ks = [...document.querySelectorAll('input[data-mk]:checked')].map(i => i.dataset.mk);
@@ -2019,7 +2048,7 @@ const A = {
     if (!confirm('이 기록을 완전히 삭제할까요? 되돌릴 수 없어요.')) return;
     const u = {}; u[`quizboard/_archive/data/${REC.id}`] = null; u[`quizboard/_archive/index/${REC.date}/${REC.id}`] = null;
     let am = {}; try { am = await aliasMap(); } catch (e) { }
-    REC.ps.forEach(p => { u[`quizboard/_archive/students/${nameKey(p.n)}/${REC.id}`] = null; u[`quizboard/_archive/students/${resolveKey(am, p.n)}/${REC.id}`] = null; });
+    REC.ps.forEach(p => { u[`quizboard/_archive/students/${nameKey(p.n)}/${REC.id}`] = null; u[`quizboard/_archive/students/${resolveKey(am, p.n)}/${REC.id}`] = null; if (p.no) { u[`quizboard/_archive/students/no${p.no}/${REC.id}`] = null; u[`quizboard/_archive/students/${stuKey(am, p)}/${REC.id}`] = null; } });
     try { await db.ref().update(u); toast('기록을 삭제했어요'); renderRecords(); } catch (e) { toast('삭제하지 못했어요'); }
   },
   endQuiz() { endQuiz(); },
@@ -2035,6 +2064,11 @@ const A = {
     if (!confirm(T.state && T.state.phase === 'finished' ? '이 방(실시간 데이터)을 삭제할까요?\n저장된 기록은 "지난 기록"에 그대로 남아요.' : '이 방을 완전히 삭제할까요? 학생 기록도 모두 사라져요.\n(퀴즈 끝내기로 저장하지 않으면 결과가 남지 않아요)')) return;
     await baseRef().remove(); LS.del('qb_room:' + T.code);
     LS.set('qb_rooms', LS.get('qb_rooms', []).filter(r => r.code !== T.code)); renderTHome();
+  },
+  kickSh(el) {   // 평가지 방: 유령·중복 접속 학생을 지워요 (그 학생의 제출·점수도 함께)
+    const id = el.dataset.id, p = T.players[id]; if (!p) return;
+    if (!confirm(`'${p.name}' 학생을 지울까요?\n이 학생이 낸 답과 점수도 함께 사라져요. (같은 이름으로 다시 입장은 가능해요)`)) return;
+    guarded(async () => { await baseRef().update({ [`players/${id}`]: null, [`sheetAns/${id}`]: null, [`shots/${id}`]: null }); toast(`${p.name} 학생을 지웠어요`); });
   },
   kick(el) { if (confirm('이 참가자를 내보낼까요?')) db.ref(`quizboard/${T.code}/players/${el.dataset.id}`).remove().catch(netFail); },
   mark(el) {
@@ -2257,10 +2291,10 @@ function pvSheet(title, pages, rows) {
       const opts = q.type === 'ox' ? ['O', 'X'] : Array.from({ length: info.n }, (_, j) => optLabel(q, j));
       return `<select class="shinl" data-i="${i}" style="${st}"><option value=""></option>${opts.map((o, j) => `<option value="${j + 1}">${esc(o)}</option>`).join('')}</select>${tag}`;
     }
-    if (q.type === 'essay') return `<textarea class="sh-in shinl essay" data-i="${i}" placeholder="${lb}" style="${st}"></textarea>${tag}`;
-    return `<input class="sh-in shinl" data-i="${i}" placeholder="${isMultiAns(q.answer) ? '예: 2,3' : lb}" autocomplete="off" spellcheck="false" style="${st}">${tag}`;
+    if (q.type === 'essay') return `<textarea class="sh-in shinl essay" data-i="${i}" aria-label="${lb}" style="${st}"></textarea>${tag}`;
+    return `<input class="sh-in shinl" data-i="${i}" placeholder="${isMultiAns(q.answer) ? '예: 2,3' : ''}" aria-label="${lb}" autocomplete="off" spellcheck="false" style="${st}">${tag}`;
   }).join('');
-  const h = pages.map((d, i) => `<div class="shpg ld"><div class="shin"><img src="${safeImg(d)}" onload="shFitInl()" alt="${i + 1}쪽">${inl(i)}</div><span class="pgno">${i + 1} / ${pages.length}</span></div>`).join('');
+  const h = pages.map((d, i) => `<div class="shpg ld"><div class="shin"><img src="${safeImg(d)}" onload="shFitInl()" draggable="false" alt="${i + 1}쪽">${inl(i)}</div><span class="pgno">${i + 1} / ${pages.length}</span></div>`).join('');
   pvOpen(title, h + '<div class="muted center">노란 칸을 눌러 답을 써 보세요. 여기서 한 답은 저장되지 않아요.</div>');
   setTimeout(shFitInl, 150);
 }
@@ -2440,7 +2474,7 @@ function drawSheetLive() {
   else c = `<div class="center">${ic('trophy')}<h2>채점 완료</h2><p class="muted">결과가 기록으로 저장됐어요.</p></div><button class="btn primary big" data-act="viewThisRecord">학생별 결과 자세히 보기</button><button class="btn big" data-act="shResave">기록 다시 저장</button><button class="btn big danger" data-act="delRoom">방 닫고 정리 (기록은 남아요)</button>`;
   setHTML($('#tl-ctrl'), c, c);
   const b = ph === 'finished' ? boardHTML(list, { kick: true })
-    : list.length ? `<div class="chips">${list.map(p => m.retry ? `<span class="chip2 ${allOkP(p) ? 'o' : ''}">${allOkP(p) ? '' : ''}${esc(p.name)} <b>${okCntP(p)}/${N}</b>${(T.players[p.id] || {}).tries ? ` <span class="muted" style="font-size:12px">${T.players[p.id].tries}회</span>` : ''}${p.on === false ? ' 🔌' : ''}</span>` : `<span class="chip2 ${T.sans[p.id] ? 'o' : ''}">${T.sans[p.id] ? '' : ''}${esc(p.name)}${T.sans[p.id] && ph !== 'finished' ? ` <b>${liveScore(p.id)}점</b>` : ''}${p.on === false ? ' 🔌' : ''}</span>`).join('')}</div>${ph === 'open' && T.qs.some(q => q.type !== 'essay') ? `<div class="hint">${{ retry: '학생은 제출하면 바로 문제별 ⭕/❌를 보고 틀린 문제만 다시 풀어요.', retryScore: '학생은 제출하면 점수만 봐요. 어느 문제가 틀렸는지는 알려주지 않아요.', once: '학생은 제출하면 점수만 보고, 다시 낼 수 없어요.', eval: '학생은 제출하면 바로 점수와 ⭕/❌를 봐요.' }[rmOf(m)]} ${m.showAns === false ? '정답은 공개하지 않아요.' : '정답은 끝낼 때 공개해요.'}${T.qs.some(q => q.type === 'essay') ? ' 서술형은 아래에서 채점해요.' : ''}</div>` : ''}` : '<div class="muted center">아직 입장한 학생이 없어요</div>';
+    : list.length ? `<div class="chips">${list.map(p => m.retry ? `<span class="chip2 ${allOkP(p) ? 'o' : ''}">${allOkP(p) ? '' : ''}${esc(p.name)} <b>${okCntP(p)}/${N}</b>${(T.players[p.id] || {}).tries ? ` <span class="muted" style="font-size:12px">${T.players[p.id].tries}회</span>` : ''}${p.on === false ? ' 🔌' : ''}${ph !== 'finished' ? `<button class="x" data-act="kickSh" data-id="${esc(p.id)}" title="이 학생 지우기">✕</button>` : ''}</span>` : `<span class="chip2 ${T.sans[p.id] ? 'o' : ''}">${T.sans[p.id] ? '' : ''}${esc(p.name)}${T.sans[p.id] && ph !== 'finished' ? ` <b>${liveScore(p.id)}점</b>` : ''}${p.on === false ? ' 🔌' : ''}${ph !== 'finished' ? `<button class="x" data-act="kickSh" data-id="${esc(p.id)}" title="이 학생 지우기">✕</button>` : ''}</span>`).join('')}</div>${ph === 'open' && T.qs.some(q => q.type !== 'essay') ? `<div class="hint">${{ retry: '학생은 제출하면 바로 문제별 ⭕/❌를 보고 틀린 문제만 다시 풀어요.', retryScore: '학생은 제출하면 점수만 봐요. 어느 문제가 틀렸는지는 알려주지 않아요.', once: '학생은 제출하면 점수만 보고, 다시 낼 수 없어요.', eval: '학생은 제출하면 바로 점수와 ⭕/❌를 봐요.' }[rmOf(m)]} ${m.showAns === false ? '정답은 공개하지 않아요.' : '정답은 끝낼 때 공개해요.'}${T.qs.some(q => q.type === 'essay') ? ' 서술형은 아래에서 채점해요.' : ''}</div>` : ''}` : '<div class="muted center">아직 입장한 학생이 없어요</div>';
   setHTML($('#tl-board'), b, b);
   { const box = $('#tl-essay'), eh = ph === 'finished' || ph === 'open' || ph === 'collect' ? essayPanelHTML() : ''; if (box) { box.style.display = eh ? '' : 'none'; setHTML(box, eh, eh); } }
   const h = $('#tl-h'); if (h) h.textContent = ph === 'finished' ? '결과 순위' : `학생 (${P}명)`;
@@ -2537,15 +2571,24 @@ function shInlineHTML(pi, mode, dis) {   // 평가지 쪽 위에 겹쳐 놓는 �
     if (mode === 'review') {
       const o = shOkOf(i), k = (S.sheetKey || {})[i], sv = (S.sh.sub || S.sh.ans)[i];
       h += `<div class="shrv ${q.essay ? 'essay' : ''} ${o === 1 ? 'ok' : o === 0 ? 'bad' : ''}" style="${boxStyle(b)}">${sv ? esc(shText(q, sv)) : ''}</div>` + (o === 0 && k ? `<div class="shfix" style="left:${b.x}%;top:${b.y + b.h}%">정답 ${esc(k.a || '')}</div>` : '');
-    } else if (q.ox || q.n >= 2) h += `<button class="shinl shch" ${dis ? 'disabled' : ''} data-act="shInl" data-i="${i}" data-n="${shLbl(i)}" style="${boxStyle(b)}">${esc(shShow(q, S.sh.ans[i]))}</button>`;
-    else if (q.essay) h += `<textarea class="sh-in shinl essay" maxlength="1500" ${dis ? 'disabled' : ''} data-i="${i}" placeholder="${esc(shLbl(i))}" spellcheck="false" style="${boxStyle(b)}">${esc(S.sh.ans[i] ?? '')}</textarea>`;
-    else h += `<input class="sh-in shinl" maxlength="200" ${dis ? 'disabled' : ''} data-i="${i}" placeholder="${esc(shLbl(i))}" value="${esc(S.sh.ans[i] ?? '')}" autocomplete="off" autocapitalize="off" spellcheck="false" style="${boxStyle(b)}">`;
+    } else if (q.ox || q.n >= 2) h += `<button class="shinl shch" ${dis ? 'disabled' : ''} data-act="shInl" data-i="${i}" aria-label="${esc(shLbl(i))}번 답" style="${boxStyle(b)}">${esc(shShow(q, S.sh.ans[i]))}</button>`;
+    else if (q.essay) h += `<textarea class="sh-in shinl essay" maxlength="1500" ${dis ? 'disabled' : ''} data-i="${i}" aria-label="${esc(shLbl(i))}번 답" spellcheck="false" style="${boxStyle(b)}">${esc(S.sh.ans[i] ?? '')}</textarea>`;
+    else h += `<input class="sh-in shinl" maxlength="200" ${dis ? 'disabled' : ''} data-i="${i}" aria-label="${esc(shLbl(i))}번 답" value="${esc(S.sh.ans[i] ?? '')}" autocomplete="off" autocapitalize="off" spellcheck="false" style="${boxStyle(b)}">`;
   });
   return h;
 }
-const shPagesInner = (mode, dis) => Array.from({ length: S.sh.np }, (_, i) => `<div class="shpg ${S.sh.pages[i] ? 'ld' : ''}"><div class="shin"><img id="shp-${i}" ${S.sh.pages[i] ? `src="${S.sh.pages[i]}"` : ''} onload="shFitInl()" data-act="shZoom" alt="${i + 1}쪽">${shInlineHTML(i, mode, dis)}</div><span class="pgno">${i + 1} / ${S.sh.np}</span></div>`).join('');
+const shPagesInner = (mode, dis) => Array.from({ length: S.sh.np }, (_, i) => `<div class="shpg ${S.sh.pages[i] ? 'ld' : ''}"><div class="shin"><img id="shp-${i}" ${S.sh.pages[i] ? `src="${S.sh.pages[i]}"` : ''} onload="shFitInl()" draggable="false" alt="${i + 1}쪽">${shInlineHTML(i, mode, dis)}</div><span class="pgno">${i + 1} / ${S.sh.np}</span></div>`).join('');
 function shFitInl() { document.querySelectorAll('.shinl, .shrv').forEach(el => { const h = el.clientHeight; if (h) el.style.fontSize = (el.classList.contains('essay') ? Math.max(11, Math.min(20, h * 0.26)) : Math.max(11, Math.min(40, h * 0.62))) + 'px'; }); }
 window.addEventListener('resize', shFitInl);
+let ZM = 1;
+function zmSet(v) { ZM = Math.max(1, Math.min(3.5, v)); document.documentElement.style.setProperty('--zm', ZM); const e = document.getElementById('zmv'); if (e) e.textContent = Math.round(ZM * 100) + '%'; setTimeout(shFitInl, 30); }
+(function () {   // 마우스로 끌어서 움직이기 (터치는 손가락으로 밀면 돼요)
+  let d = null;
+  document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0 || ZM <= 1) return; const g = e.target.closest && e.target.closest('.shpg'); if (!g || e.target.closest('input,textarea,select,button')) return; d = { g, x: e.clientX, y: e.clientY, sl: g.scrollLeft, sy: window.scrollY }; g.classList.add('pan'); e.preventDefault(); });
+  document.addEventListener('pointermove', e => { if (!d) return; d.g.scrollLeft = d.sl - (e.clientX - d.x); window.scrollTo(window.scrollX, d.sy - (e.clientY - d.y)); });
+  const end = () => { if (d) d.g.classList.remove('pan'); d = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();
 function shNext(i, v) {   // 누른 보기를 반영한 새 답 (복수 선택이면 켜고 끄기)
   const q = S.qs[i], cur = S.sh.ans[i] ?? '';
   if (!q.multi) return cur == v ? '' : v;
@@ -2894,7 +2937,7 @@ async function saveShotRecord() {
   const m = T.meta, players = await freshPlayers(true), sub = entriesOf(players).filter(([, p]) => p && p.ext);
   if (!sub.length) return toast('제출한 학생이 없어서 기록을 저장하지 않았어요');
   const list = ranked(Object.fromEntries(sub)), date = ymd(new Date(now())), id = `${T.code}_${m.createdAt || 0}`;
-  const ps = list.map(p => ({ n: p.name, s: p.score, k: 0, r: p.rank, er: +players[p.id].xr || 0, q: [] }));
+  const ps = list.map(p => ({ n: p.name, no: p.no || '', s: p.score, k: 0, r: p.rank, er: +players[p.id].xr || 0, q: [] }));
   const avg = Math.round(ps.reduce((t, p) => t + p.s, 0) / ps.length * 10) / 10;
   const rec = { code: T.code, title: m.title, mode: 'shot', input: 'text', grading: 'auto', showRank: true, date, at: now(), nq: 0, np: ps.length, qs: [], ps };
   const idx = { code: T.code, title: m.title, date, at: rec.at, nq: 0, np: ps.length, avg: 0, sh: 1, avs: avg };
@@ -2902,7 +2945,7 @@ async function saveShotRecord() {
   const u = {}; if (old && old !== date) u[`quizboard/_archive/index/${old}/${id}`] = null;
   u[`quizboard/_archive/index/${date}/${id}`] = idx; u[`quizboard/_archive/data/${id}`] = rec;
   let am = {}; try { am = await aliasMap(); } catch (e) { }
-  ps.forEach(p => { u[`quizboard/_archive/students/${resolveKey(am, p.n)}/${id}`] = { n: p.n, t: m.title, d: date, at: rec.at, s: p.s, k: 0, nq: 0, r: p.r, np: ps.length, sr: true, x: [], er: p.er }; });
+  ps.forEach(p => { u[`quizboard/_archive/students/${stuKey(am, p)}/${id}`] = { n: p.n, no: p.no || '', t: m.title, d: date, at: rec.at, s: p.s, k: 0, nq: 0, r: p.r, np: ps.length, sr: true, x: [], er: p.er }; });
   await db.ref().update(u);
   toast('결과가 기록으로 저장됐어요');
 }
@@ -2946,7 +2989,7 @@ document.addEventListener('paste', e => {   // 캡처한 화면을 바로 붙여
   const sess = LS.get('quizsess', null), urlRoom = new URLSearchParams(location.search).get('room') || '';
   const fresh = sess && sess.at && Date.now() - sess.at < 3 * 3600 * 1000 && (!urlRoom || urlRoom === sess.code);   // 오래됐거나 다른 방 주소면 자동 재입장 안 함 → 입장 화면
   if (sess && !fresh) LS.del('quizsess');
-  if (fresh) joinRoom(sess.code, sess.name, true); else renderHome();
+  if (fresh) joinRoom(sess.code, sess.name, true, sess.no); else renderHome();
 })();
 </script>
 </body>
