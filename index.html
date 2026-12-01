@@ -796,7 +796,7 @@ async function joinRoomRaw(code, name, silent) {
       await db.ref(`quizboard/${code}/players/${pid}`).set({ name, score: 0, joinedAt: TS });
     }
     if (players[pid] && players[pid].left) await db.ref(`quizboard/${code}/players/${pid}/left`).remove();   // 나갔던 학생이 돌아오면 점수 그대로 복구
-    LS.set('quizname', name); LS.set('quizcode', code); LS.set('quizsess', { code, pid, name });
+    LS.set('quizname', name); LS.set('quizcode', code); LS.set('quizsess', { code, pid, name, at: Date.now() });
     startStudent(code, pid, name);
   } catch (e) { fail('접속에 실패했어요. 잠시 후 다시 시도해 주세요.'); }
 }
@@ -1059,6 +1059,7 @@ function refreshDyn() {
   if (S.cardKey && S.cardKey !== 'off') refreshStrip();
 }
 function studentTick() {
+  { const ss = LS.get('quizsess', null); if (S && ss && ss.code === S.code && Date.now() - (ss.at || 0) > 60000) { ss.at = Date.now(); LS.set('quizsess', ss); } }
   if (!S || !S.state || !S.meta) return;
   if (S.meta.mode === 'shot') return;
   if (S.meta.mode === 'sheet') return sheetTick();
@@ -2361,7 +2362,7 @@ async function sheetEditOpen(sid) {
 }
 function sheetModeDialog(v) {   // 퀴즈를 열 때: 결과 방식 · 제한시간 · 순위 · 정답 공개를 한 화면에서 골라요
   return new Promise(res => {
-    const last = Object.assign({ rmode: 'retry', min: 0, pub: false, showAns: true }, LS.get('qb_shmode', {}));
+    const last = Object.assign({ rmode: 'retry', min: 0, pub: false, showAns: true, hw: false }, LS.get('qb_shmode', {}));
     const bg = document.createElement('div'); bg.className = 'dlg-bg';
     bg.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
       <div class="dlg-h"><h2 id="dlg-t">퀴즈방 열기</h2><p class="muted">${esc(v.title)} <span class="badge">${v.np}쪽 · ${v.nq}문항</span></p></div>
@@ -2372,6 +2373,7 @@ function sheetModeDialog(v) {   // 퀴즈를 열 때: 결과 방식 · 제한시
         <label class="dlg-min" for="dlg-min"><span>제한시간</span><input id="dlg-min" type="number" min="0" max="180" inputmode="numeric" value="${+last.min || 0}"><span class="muted">분 · 0이면 시간 제한 없음</span></label>
         <label class="chk"><input type="checkbox" id="dlg-pub" ${last.pub ? 'checked' : ''}> 학생에게 순위도 보여주기</label>
         <label class="chk"><input type="checkbox" id="dlg-ans" ${last.showAns !== false ? 'checked' : ''}> 평가를 끝내면 학생에게 문제별 정답 공개</label>
+        <label class="chk"><input type="checkbox" id="dlg-hw" ${last.hw ? 'checked' : ''}> 📚 과제로 내기 — 시작 버튼 없이 바로 열어 둬요 (학생이 코드로 들어와 언제든 풀기, 제한시간 없음)</label>
       </div>
       <div class="dlg-f"><button class="btn ghost" data-dlg="no">취소</button><button class="btn primary" data-dlg="ok">퀴즈방 열기</button></div></div>`;
     const done = val => { document.removeEventListener('keydown', onKey); bg.remove(); document.body.classList.remove('noscroll'); res(val); };
@@ -2381,7 +2383,7 @@ function sheetModeDialog(v) {   // 퀴즈를 열 때: 결과 방식 · 제한시
       const b = e.target.closest('[data-dlg]'); if (!b) return;
       if (b.dataset.dlg === 'no') return done(null);
       const rm = bg.querySelector('input[name="dlg-rm"]:checked');
-      const o = { rmode: rm ? rm.value : 'retry', min: Math.max(0, Math.min(180, parseFloat(bg.querySelector('#dlg-min').value) || 0)), pub: bg.querySelector('#dlg-pub').checked, showAns: bg.querySelector('#dlg-ans').checked };
+      const o = { rmode: rm ? rm.value : 'retry', min: Math.max(0, Math.min(180, parseFloat(bg.querySelector('#dlg-min').value) || 0)), pub: bg.querySelector('#dlg-pub').checked, showAns: bg.querySelector('#dlg-ans').checked, hw: bg.querySelector('#dlg-hw').checked };
       LS.set('qb_shmode', o); done(o);
     });
     document.addEventListener('keydown', onKey);
@@ -2398,11 +2400,11 @@ async function sheetRoomOpen(sid) {
     let code = null;
     for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
     if (!code) return toast('방 코드를 만들지 못했어요');
-    const meta = { title: v.title, mode: 'sheet', sheetId: sid, np: v.np, input: 'text', grading: 'auto', showRank: true, pubRank: pub, timeLimit: Math.max(0, Math.round((parseFloat(minRaw) || 0) * 60)), points: 10, speed: false, lenient: true, change: true, auto: true, total: qs.length, createdAt: Date.now(), showAns: opt.showAns, retry, rmode };
+    const meta = { title: v.title, mode: 'sheet', sheetId: sid, np: v.np, input: 'text', grading: 'auto', showRank: true, pubRank: pub, timeLimit: opt.hw ? 0 : Math.max(0, Math.round((parseFloat(minRaw) || 0) * 60)), points: 10, speed: false, lenient: true, change: true, auto: true, total: qs.length, createdAt: Date.now(), showAns: opt.showAns, retry, rmode, homework: !!opt.hw };
     const pubQ = qs.map(q => ({ n: qInfo(q).n, ox: q.type === 'ox', essay: q.type === 'essay', multi: q.type === 'mc' && isMultiAns(q.answer), text: '', choices: q.type === 'mc' ? q.choices : [], image: '', box: q.box || null, lb: q.label || '' }));
     const upd = {};
     upd[`quizboard/${code}/retryKey`] = qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points }));   // 제출하면 학생 기기에서 바로 채점하려고 정답을 함께 둬요 (재도전·평가 공통)
-    await db.ref().update({ ...upd, [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pubQ, [`quizboard/${code}/state`]: { q: -1, phase: 'idle' } });
+    await db.ref().update({ ...upd, [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pubQ, [`quizboard/${code}/state`]: opt.hw ? { q: 0, phase: 'open', startedAt: Date.now(), endsAt: null } : { q: -1, phase: 'idle' } });
     const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: meta.createdAt, mode: 'sheet' }); LS.set('qb_rooms', rooms);
     openRoom(code);
   } catch (e) { console.error(e); toast('퀴즈방을 만들지 못했어요'); }
@@ -2941,8 +2943,10 @@ document.addEventListener('paste', e => {   // 캡처한 화면을 바로 붙여
     });
   }
   if (!db) return renderHome();
-  const sess = LS.get('quizsess', null);
-  if (sess) joinRoom(sess.code, sess.name, true); else renderHome();
+  const sess = LS.get('quizsess', null), urlRoom = new URLSearchParams(location.search).get('room') || '';
+  const fresh = sess && sess.at && Date.now() - sess.at < 3 * 3600 * 1000 && (!urlRoom || urlRoom === sess.code);   // 오래됐거나 다른 방 주소면 자동 재입장 안 함 → 입장 화면
+  if (sess && !fresh) LS.del('quizsess');
+  if (fresh) joinRoom(sess.code, sess.name, true); else renderHome();
 })();
 </script>
 </body>
