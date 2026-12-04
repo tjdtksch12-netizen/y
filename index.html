@@ -1283,7 +1283,7 @@ function unitName(fn) { return fn.replace(/\.[^.]+$/, '').replace(/(답칸|정�
 async function readFiles(files) {
   const fs = files.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
   const spans = E.spans || [];
-  const byIdx = E.sheet && spans.length === fs.length;
+  const byIdx = E.sheet && !E.spansBad && spans.length === fs.length;
   let all = [], off = 0;
   try {
     for (let k = 0; k < fs.length; k++) {
@@ -1689,7 +1689,7 @@ function pickHighlight(info, m) {
 }
 function hlHTML(hl) {
   if (!hl) return '';
-  const nm = (hl.n || []).map(esc).join(', ') + ((hl.c || 0) > (hl.n || []).length ? ` 외 ${hl.c - hl.n.length}명` : '');
+  const ns = toArr(hl.n), nm = ns.map(esc).join(', ') + ((+hl.c || 0) > ns.length ? ` 외 ${hl.c - ns.length}명` : '');
   const T_ = { fast: ['⚡', '번개 손!', `이번 문제 가장 빨리 맞힌 사람`, `${hl.v}초`], top: ['👑', '현재 1등!', '지금 가장 높은 점수', `${hl.v}점`], rise: ['🚀', '순위 급상승!', '이번 문제로 가장 많이 올랐어요', `${hl.v}계단 ↑`], combo: ['🔥', '콤보왕!', '가장 길게 연속으로 맞히고 있어요', `${hl.v}연속`], all: ['🎉', '전원 정답!', '우리 반 모두 맞혔어요', `${hl.c}명`], none: ['😮', '아무도 못 맞혔어요!', '어려운 문제였어요. 해설을 같이 볼까요?', ''] }[hl.k];
   if (!T_) return '';
   return `<div class="hl hl-${hl.k}"><div class="hl-ic">${T_[0]}</div><div class="hl-t"><small>${T_[1]}</small>${nm ? `<b>${nm}</b>` : ''}<span>${T_[2]}${T_[3] ? ` · <em>${T_[3]}</em>` : ''}</span></div></div>`;
@@ -2038,8 +2038,8 @@ const A = {
     try { await db.ref().update({ [`quizboard/_sheets/${id}`]: null, [`quizboard/_sheetidx/${id}`]: null }); toast('삭제했어요'); renderSheets(); } catch (e) { toast('삭제하지 못했어요'); }
   },
   shSave() { saveSheet(); },
-  shMove(el) { const i = +el.dataset.i, j = i + +el.dataset.d, p = E.newPages; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; renderSheetEdit(); },
-  shDelPage(el) { E.newPages.splice(+el.dataset.i, 1); renderSheetEdit(); },
+  shMove(el) { const i = +el.dataset.i, j = i + +el.dataset.d, p = E.newPages; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; E.spansBad = true; renderSheetEdit(); },
+  shDelPage(el) { E.newPages.splice(+el.dataset.i, 1); E.spansBad = true; renderSheetEdit(); },
   shStart() { guarded(async () => { const t = now(), lim = T.meta.timeLimit || 0; await baseRef().update({ sheetAns: null, sheetKey: null, state: { q: 0, phase: 'open', startedAt: t, endsAt: lim ? t + lim * 1000 : null } }); }); },
   shClose() {
     const P = Object.keys(T.players).length, subs = Object.keys(T.players).filter(id => T.sans[id]).length;
@@ -2304,11 +2304,11 @@ async function addSheetFiles(files) {
   try {
     for (const f of arr) {
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) { const pg = await pdfToPages(f, (i, n) => say(`${f.name} 변환 중… ${i}/${n}쪽`)); (E.spans = E.spans || []).push({ name: f.name, start: (E.newPages || []).length, n: pg.length }); E.newPages = (E.newPages || []).concat(pg); }
-      else if (/^image\//.test(f.type)) E.newPages = (E.newPages || []).concat(await imgToPage(f));
+      else if (/^image\//.test(f.type)) { E.newPages = (E.newPages || []).concat(await imgToPage(f)); E.spansBad = true; }
       else if (/\.hwpx?$/i.test(f.name)) toast('한글 파일은 바로 읽을 수 없어요. 한글에서 "PDF로 저장"한 파일을 올려 주세요.');
       else toast(`${f.name}: 지원하지 않는 파일이에요`);
     }
-    if ((E.newPages || []).length > 30) { E.newPages.length = 30; toast('평가지는 최대 30쪽까지 올릴 수 있어요'); }
+    if ((E.newPages || []).length > 30) { E.newPages.length = 30; E.spansBad = true; toast('평가지는 최대 30쪽까지 올릴 수 있어요'); }
   } catch (e) { console.error(e); toast('파일을 변환하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'); }
   if (E && E.sheet) renderSheetEdit();
 }
