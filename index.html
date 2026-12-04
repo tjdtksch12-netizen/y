@@ -140,6 +140,7 @@ textarea.shinl{height:auto}
 .tqo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tqo.ox{grid-template-columns:1fr 1fr}.tqc{display:flex;gap:12px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:12px 16px;font-size:clamp(18px,2.2vw,30px);font-weight:700;background:#fff}.tqc b{color:var(--pri);font-size:1.15em}.tqo.ox .tqc{justify-content:center;font-size:clamp(40px,6vw,80px)}
 .tqc.ok{border-color:#49a87d;background:#dff8e9}.tqc.dim{opacity:.4}
 @media(max-width:700px){.tqo{grid-template-columns:1fr}}
+.uchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}.uchip{background:#eef2ff;border-radius:999px;padding:4px 12px;font-size:13px}.uchip em{font-style:normal;color:#555}
 .qtext{font-size:22px;font-weight:800;margin:10px 0 14px;white-space:pre-wrap}
 .qimg{max-width:100%;max-height:300px;border-radius:12px;display:block;margin:0 auto 14px}
 .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -149,6 +150,12 @@ textarea.shinl{height:auto}
 .bigin{width:100%;min-height:34vh;font-family:inherit;font-weight:900;text-align:center;border:3px solid var(--line);border-radius:18px;padding:18px;resize:none;line-height:1.2;color:var(--ink);background:#fff}
 .sub{margin-top:12px;font-weight:700;color:var(--ok);min-height:1.4em}
 .res{border-radius:16px;padding:16px;text-align:center;font-size:24px;font-weight:900;margin-bottom:12px}
+.hl{display:flex;align-items:center;gap:14px;margin:12px 0;padding:14px 18px;border-radius:18px;background:linear-gradient(120deg,#fff7d6,#ffe3f1);border:2px solid #fbbf24;box-shadow:0 6px 18px rgba(251,146,60,.25);animation:hlpop .6s cubic-bezier(.2,1.6,.4,1)}
+.hl-fast{background:linear-gradient(120deg,#e0f2fe,#ede9fe);border-color:#818cf8}.hl-combo{background:linear-gradient(120deg,#ffedd5,#fee2e2);border-color:#fb923c}.hl-rise{background:linear-gradient(120deg,#dcfce7,#cffafe);border-color:#34d399}.hl-none{background:#f1f2f8;border-color:#cbd5e1}
+.hl-ic{font-size:44px;line-height:1;animation:hlwob 1.2s ease-in-out infinite}
+.hl-t{display:flex;flex-direction:column;text-align:left;min-width:0}.hl-t small{font-weight:800;color:#b45309;font-size:14px}.hl-t b{font-size:26px;color:#1e1b4b;word-break:keep-all}.hl-t span{font-size:14px;color:#475569}.hl-t em{font-style:normal;font-weight:800;color:#be185d}
+.combo{font-size:16px;margin-top:6px;color:#c2410c}
+@keyframes hlpop{from{transform:scale(.6) rotate(-3deg);opacity:0}to{transform:none;opacity:1}}@keyframes hlwob{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) scale(1.1)}}
 .res.ok{background:#dcfce7;color:#166534}.res.bad{background:#ffe4ea;color:#9f1239}.res.none{background:#f1f2f8;color:var(--mute)}
 .kv{margin:6px 0;font-size:17px}.kv b{color:var(--pri)}
 .selfbtns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
@@ -549,7 +556,7 @@ function normMeta(m) {
   o.showRank = o.showRank === undefined ? o.mode !== 'self' : !!o.showRank;
   o.timeLimit = +o.timeLimit || 0; o.points = +o.points || 10; o.total = +o.total || 0;
   o.qView = o.mode === 'web' && o.qView === 'teacher' ? 'teacher' : 'all';
-  o.change = o.change !== false; o.auto = o.auto !== false; o.speed = !!o.speed; o.lenient = o.lenient !== false;
+  o.change = o.change !== false; o.auto = o.auto !== false; o.speed = !!o.speed; o.combo = !!o.combo; o.fun = o.fun !== false; o.lenient = o.lenient !== false;
   return o;
 }
 
@@ -693,11 +700,11 @@ function paintInto(cv, str, cssW, d, maxH) {
 }
 
 /* ---------- 엑셀 ---------- */
-const HEAD = ['번호', '유형', '문제', '보기1', '보기2', '보기3', '보기4', '보기5', '보기수', '정답', '배점', '해설', '이미지URL', '쪽', '답칸X', '답칸Y', '답칸너비', '답칸높이', '표시번호'];
+const HEAD = ['번호', '유형', '문제', '보기1', '보기2', '보기3', '보기4', '보기5', '보기수', '정답', '배점', '해설', '이미지URL', '쪽', '답칸X', '답칸Y', '답칸너비', '답칸높이', '표시번호', '단원'];
 function rowsToAOA(rows) {
   return [HEAD].concat(rows.map((r, i) => {
     const ch = String(r.choicesStr || '').split('|').map(s => s.trim()).filter(Boolean), t = rowType(r);
-    return [i + 1, TYPE_LABEL[t], r.text || '', t === 'ox' ? '' : ch[0] || '', t === 'ox' ? '' : ch[1] || '', t === 'ox' ? '' : ch[2] || '', t === 'ox' ? '' : ch[3] || '', t === 'ox' ? '' : ch[4] || '', t === 'mc' ? r.nChoices || '' : '', r.answer || '', r.points || '', r.explanation || '', r.image || '', r.pg || '', r.bx || '', r.by || '', r.bw || '', r.bh || '', r.lb || ''];
+    return [i + 1, TYPE_LABEL[t], r.text || '', t === 'ox' ? '' : ch[0] || '', t === 'ox' ? '' : ch[1] || '', t === 'ox' ? '' : ch[2] || '', t === 'ox' ? '' : ch[3] || '', t === 'ox' ? '' : ch[4] || '', t === 'mc' ? r.nChoices || '' : '', r.answer || '', r.points || '', r.explanation || '', r.image || '', r.pg || '', r.bx || '', r.by || '', r.bw || '', r.bh || '', r.lb || '', r.unit || ''];
   }));
 }
 function makeWB(rows, guide) {
@@ -741,7 +748,7 @@ function parseWB(wb) {
     const ans = g('정답', '답'), text = g('문제'), nch = g('보기수'), img = g('이미지URL', '이미지');
     const ch = [1, 2, 3, 4, 5].map(i => g('보기' + i)).filter(Boolean);
     if (!ans && !text && !ch.length && !nch && !img) return;   // 완전히 빈 줄만 건너뜀 (정답은 선생님 채점 방식에선 선택)
-    rows.push({ no: g('번호'), type: typeFromLabel(g('유형', '형식')), text, choicesStr: ch.join(' | '), nChoices: nch, answer: ans, points: g('배점'), explanation: g('해설'), image: img, pg: g('쪽'), bx: g('답칸X'), by: g('답칸Y'), bw: g('답칸너비'), bh: g('답칸높이'), lb: g('표시번호') });
+    rows.push({ no: g('번호'), type: typeFromLabel(g('유형', '형식')), text, choicesStr: ch.join(' | '), nChoices: nch, answer: ans, points: g('배점'), explanation: g('해설'), image: img, pg: g('쪽'), bx: g('답칸X'), by: g('답칸Y'), bw: g('답칸너비'), bh: g('답칸높이'), lb: g('표시번호'), unit: g('단원') });
   });
   if (rows.length && rows.every(r => r.no !== '' && !isNaN(r.no))) rows.sort((a, b) => a.no - b.no);
   return rows;
@@ -753,9 +760,17 @@ function rowsToQs(rows, defPts) {
     if (t === 'ox') { choices = ['O', 'X']; nChoices = 2; if (answer) answer = splitAns(answer).map(oxNorm).join('|'); }
     else if (t === 'mc') { choices = String(r.choicesStr || '').split('|').map(s => s.trim()).filter(Boolean); nChoices = parseInt(r.nChoices) || 0; if (choices.length < 2 && nChoices < 2) nChoices = 4; }
     const bn = [r.pg, r.bx, r.by, r.bw, r.bh].map(parseFloat), box = bn.every(v => isFinite(v)) && bn[0] >= 1 && bn[3] > 0 && bn[4] > 0 ? { p: bn[0] - 1, x: bn[1], y: bn[2], w: bn[3], h: bn[4] } : null;   // 평가지 안에 답을 쓰는 자리 (쪽 번호, 위치·크기는 쪽 대비 %)
-    return { type: t, text: r.text || '', choices, nChoices, answer, points: parseFloat(r.points) > 0 ? parseFloat(r.points) : defPts, explanation: r.explanation || '', image: r.image || '', box, label: String(r.lb || '').trim() };
+    return { type: t, text: r.text || '', choices, nChoices, answer, points: parseFloat(r.points) > 0 ? parseFloat(r.points) : defPts, explanation: r.explanation || '', image: r.image || '', box, label: String(r.lb || '').trim(), unit: String(r.unit || '').trim() };
   });
 }
+/* ---------- 단원별 점수 (엑셀 '단원' 칸이 있을 때) ---------- */
+function unitStats(qs, ptsOf, me) {
+  if (!qs.some(q => q.unit)) return [];
+  const sc = (me && me.scores) || {}, ok = (me && me.oks) || {}, M = new Map();
+  qs.forEach((q, i) => { const u = q.unit || '기타'; if (!M.has(u)) M.set(u, { u, s: 0, max: 0, ok: 0, n: 0 }); const x = M.get(u); x.n++; x.max += +ptsOf(i) || 0; x.s += +sc[i] || 0; if (ok[i] == 1) x.ok++; });
+  return [...M.values()];
+}
+const unitChips = st => st.length ? `<div class="uchips">${st.map(x => `<span class="uchip"><em>${esc(x.u)}</em> <b>${Math.round(x.s * 10) / 10}</b>/${Math.round(x.max * 10) / 10}점</span>`).join('')}</div>` : '';
 function rowsFromPub(pub) {
   return pub.map(p => ({ type: p.ox ? 'ox' : '', text: p.text || '', choicesStr: toArr(p.choices).join(' | '), nChoices: toArr(p.choices).length ? '' : (p.n >= 2 ? String(p.n) : ''), answer: '', points: '', explanation: '', image: p.image || '' }));
 }
@@ -834,7 +849,7 @@ function startStudent(code, pid, name) {
   listen(R('sheetKey'), v => { if (!S) return; S.sheetKey = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
   listen(R(`sheetAns/${pid}`), v => { if (!S) return; S.sheetSub = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
   listen(R('meta'), v => { if (!S) return; if (!v) { LS.del('quizsess'); toast('방이 사라졌어요'); return renderHome(); } S.meta = normMeta(v); $('#s-title').textContent = S.meta.title || '퀴즈'; renderAll(); });
-  listen(R('questions'), v => { if (!S) return; S.qs = toArr(v).map(q => ({ n: q.n || 0, ox: !!q.ox && (q.n || 0) === 2, essay: !!q.essay, multi: !!q.multi, box: q.box || null, label: q.lb || '', text: q.text || '', choices: toArr(q.choices), image: q.image || '' })); renderAll(); });
+  listen(R('questions'), v => { if (!S) return; S.qs = toArr(v).map(q => ({ n: q.n || 0, ox: !!q.ox && (q.n || 0) === 2, essay: !!q.essay, multi: !!q.multi, box: q.box || null, label: q.lb || '', unit: q.u || '', text: q.text || '', choices: toArr(q.choices), image: q.image || '' })); renderAll(); });
   listen(R('state'), v => { if (!S) return; S.state = v; onStateChange(); });
   listen(R('reveal'), v => { if (!S) return; S.reveal = v || {}; renderAll(); });
   listen(R('players'), v => { if (!S) return; S.players = cleanPlayers(v); if (!S.players[pid] && S.meta) { LS.del('quizsess'); toast('참가자 목록에서 빠졌어요. 다시 입장해 주세요.'); return renderHome(); } if (S.meta && (S.meta.mode === 'sheet' || S.meta.mode === 'shot')) renderAll(); else refreshDynSoon(); });
@@ -1067,9 +1082,10 @@ function refreshDyn() {
     const p = S.players[S.pid] || {}, ok = entriesOf(p.oks).find(([k]) => k == st.q), sc = entriesOf(p.scores).find(([k]) => k == st.q);
     let h;
     if (!ok) h = `<div class="res none">채점 중…</div>`;
-    else if (ok[1] == 1) h = `<div class="res ok">⭕ 정답이에요! +${sc ? sc[1] : 0}점</div>`;
+    else if (ok[1] == 1) { const cbE = entriesOf(p.cb).find(([k]) => k == st.q), cb = cbE ? +cbE[1] : 0; h = `<div class="res ok">⭕ 정답이에요! +${sc ? sc[1] : 0}점${m.combo && cb >= 2 ? `<div class="combo">🔥 ${cb}연속 정답! 콤보 보너스</div>` : ''}</div>`; }
     else h = `<div class="res ${S.myAns ? 'bad' : 'none'}">${S.myAns ? '❌ 아쉬워요' : '제출하지 않았어요'}</div>`;
     if (S.myAns) h += S.myAns.draw ? '<canvas id="s-mydraw"></canvas>' : `<div class="kv">내 답: <b>${esc(dispValue(q, S.myAns.value))}</b></div>`;
+    { const rv0 = revealOf(); if (rv0 && rv0.hl) h += hlHTML(rv0.hl); }
     rs.innerHTML = h;
     const cv = $('#s-mydraw'); if (cv) paintInto(cv, S.myAns.draw, Math.min(360, rs.clientWidth || 300), dimsOf(S.myAns), 360);
   }
@@ -1149,12 +1165,12 @@ function renderTHome() {
     <div class="card"><div class="row"><input type="text" id="open-code" inputmode="numeric" maxlength="6" placeholder="방 코드" class="grow"><button class="btn" data-act="openByCode">코드로 열기</button></div></div>
     <div class="foot"><a href="#" data-act="leave">← 학생 화면으로</a></div></div>`;
 }
-const defaultsE = () => ({ code: null, title: '', mode: 'web', input: 'text', grading: 'auto', timeLimit: 0, points: 10, speed: false, lenient: true, change: true, auto: true, qView: 'all', showRank: true, nSelf: 10, createdAt: 0, rows: [] });
+const defaultsE = () => ({ code: null, title: '', mode: 'web', input: 'text', grading: 'auto', timeLimit: 0, points: 10, speed: false, combo: false, fun: true, lenient: true, change: true, auto: true, qView: 'all', showRank: true, nSelf: 10, createdAt: 0, rows: [] });
 function fixE() {
   if (E.mode === 'self') { E.grading = 'self'; if (!['none', 'text', 'draw'].includes(E.input)) E.input = 'none'; }
   else { if (E.input === 'none') E.input = 'text'; if (E.grading === 'self') E.grading = 'auto'; if (E.input === 'draw') E.grading = 'teacher'; }
 }
-const emptyRow = () => ({ type: '', text: '', choicesStr: '', nChoices: '', answer: '', points: '', explanation: '', image: '', pg: '', bx: '', by: '', bw: '', bh: '', lb: '' });
+const emptyRow = () => ({ type: '', text: '', choicesStr: '', nChoices: '', answer: '', points: '', explanation: '', image: '', pg: '', bx: '', by: '', bw: '', bh: '', lb: '', unit: '' });
 const bxLabel = (r, i) => E.placing === i ? '드래그' : r.pg ? `${r.pg}쪽` : '지정';
 function ansCell(r, i, t) {   // 유형별 정답 입력칸: O/X와 객관식은 고르기, 단답은 직접 쓰기
   const a = String(r.answer || '').trim();
@@ -1170,7 +1186,7 @@ function ansCell(r, i, t) {   // 유형별 정답 입력칸: O/X와 객관식은
 function qTableHTML() {
   const rowsHTML = E.rows.map((r, i) => { const t = rowType(r), mc = t === 'mc'; return `<tr>
     <td class="no">${i + 1}</td>
-    ${E.sheet ? `<td><input type="text" data-f="lb" data-i="${i}" value="${esc(r.lb)}" placeholder="${i + 1}" style="width:72px"></td>` : ''}
+    ${E.sheet ? `<td><input type="text" data-f="lb" data-i="${i}" value="${esc(r.lb)}" placeholder="${i + 1}" style="width:72px"></td><td><input type="text" data-f="unit" data-i="${i}" value="${esc(r.unit || '')}" placeholder="(선택)" style="width:130px"></td>` : ''}
     <td><select data-f="type" data-i="${i}" style="width:auto">${['text', 'mc', 'ox'].concat(E.sheet ? ['essay'] : []).map(k => `<option value="${k}" ${t === k ? 'selected' : ''}>${TYPE_LABEL[k]}</option>`).join('')}</select></td>
     <td class="qcol"><input type="text" data-f="text" data-i="${i}" value="${esc(r.text)}"></td>
     <td class="qcol chcol"><input type="text" data-f="choicesStr" data-i="${i}" value="${mc ? esc(r.choicesStr) : ''}" placeholder="${mc ? '보기1 | 보기2 | …' : '-'}" ${mc ? '' : 'disabled'}></td>
@@ -1181,12 +1197,12 @@ function qTableHTML() {
     <td><input type="text" data-f="explanation" data-i="${i}" value="${esc(r.explanation)}"></td>
     <td class="qcol"><input type="text" data-f="image" data-i="${i}" value="${esc(r.image)}"></td>
     <td><button class="btn sm danger" data-act="delRow" data-i="${i}">✕</button></td></tr>`; }).join('');
-  return `    <div class="row"><input type="file" id="xfile" accept=".xlsx,.xls,.csv" data-change="xfile" class="grow">
+  return `    <div class="row"><input type="file" id="xfile" accept=".xlsx,.xls,.csv" multiple data-change="xfile" class="grow">
       <button class="btn" data-act="dlTemplate">양식 다운로드</button>
       <button class="btn" data-act="dlQuestions">현재 내용 엑셀로 저장</button></div>
     <div class="note">정답이 여러 개면 <b>|</b> 로 구분 (예: 광합성|광합성작용)</div>
     <div class="row" style="margin:10px 0">빠르게 만들기 → 문제 수 <input type="number" id="bn" value="10" min="1" max="100" style="width:72px"> 유형 <select id="bt" style="width:auto"><option value="mc">객관식</option><option value="ox">O/X</option><option value="text">단답</option></select> <span id="bcw">보기 수 <input type="number" id="bc" value="4" min="2" max="9" style="width:72px"></span><button class="btn" data-act="makeBlank">표 만들기</button></div>
-    <div class="tbl ${E.mode === 'web' ? '' : 'dimq'}${E.sheet ? ' sheetq' : ''}"><table><thead><tr><th>#</th>${E.sheet ? '<th>표시번호</th>' : ''}<th>유형</th><th class="qcol">문제</th><th class="qcol chcol">${E.sheet ? '보기 글자 (㉮|㉯|㉰ …)' : '보기 (| 로 구분)'}</th><th>보기수</th><th>정답${E.grading === 'auto' ? ' *' : ''}</th>${E.sheet ? '<th>답칸</th>' : ''}<th>배점</th><th>해설</th><th class="qcol">이미지URL</th><th></th></tr></thead><tbody>${rowsHTML || '<tr><td colspan="10" class="muted" style="padding:14px">아직 문제가 없어요. 엑셀을 올리거나 아래 버튼으로 추가해 주세요.</td></tr>'}</tbody></table></div>
+    <div class="tbl ${E.mode === 'web' ? '' : 'dimq'}${E.sheet ? ' sheetq' : ''}"><table><thead><tr><th>#</th>${E.sheet ? '<th>표시번호</th><th>단원</th>' : ''}<th>유형</th><th class="qcol">문제</th><th class="qcol chcol">${E.sheet ? '보기 글자 (㉮|㉯|㉰ …)' : '보기 (| 로 구분)'}</th><th>보기수</th><th>정답${E.grading === 'auto' ? ' *' : ''}</th>${E.sheet ? '<th>답칸</th>' : ''}<th>배점</th><th>해설</th><th class="qcol">이미지URL</th><th></th></tr></thead><tbody>${rowsHTML || '<tr><td colspan="10" class="muted" style="padding:14px">아직 문제가 없어요. 엑셀을 올리거나 아래 버튼으로 추가해 주세요.</td></tr>'}</tbody></table></div>
     <button class="btn" style="margin-top:10px" data-act="addRow">＋ 문제 추가</button>`;
 }
 const rerender = () => E && E.sheet ? renderSheetEdit() : renderSetup();
@@ -1212,7 +1228,9 @@ function renderSetup() {
     <div class="opts"><div><label>제한시간(초, 0=없음)</label><input type="number" min="0" data-scope="set" data-f="timeLimit" value="${esc(E.timeLimit)}"></div>
     <div><label>기본 배점</label><input type="number" min="1" data-scope="set" data-f="points" value="${esc(E.points)}"></div></div>
     <label class="chk"><input type="checkbox" data-scope="set" data-f="showRank" ${E.showRank ? 'checked' : ''}> 점수·순위 보이기 ${self ? '(끄면 정답 수만 보여요)' : ''}</label>
-    ${self ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="speed" ${E.speed ? 'checked' : ''}> 빨리 맞히면 보너스</label>`}
+    ${self ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="speed" ${E.speed ? 'checked' : ''}> 빨리 맞히면 보너스 (제한시간 필요)</label>
+    <label class="chk"><input type="checkbox" data-scope="set" data-f="combo" ${E.combo ? 'checked' : ''}> 🔥 연속으로 맞히면 콤보 보너스 (2연속 +10%, 3연속 +20% … 최대 +50%)</label>
+    <label class="chk"><input type="checkbox" data-scope="set" data-f="fun" ${E.fun !== false ? 'checked' : ''}> 🎉 문제가 끝날 때 "이번 문제 하이라이트" 보여주기 (가장 빠른 사람·1등·콤보왕 등 중 랜덤)</label>`}
     ${self || E.input === 'draw' ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="lenient" ${E.lenient ? 'checked' : ''}> 답을 너그럽게 채점 (띄어쓰기·"~입니다/~이다" 무시)</label>`}
     <label class="chk"><input type="checkbox" data-scope="set" data-f="change" ${E.change ? 'checked' : ''}> 제출 후 답 바꾸기 허용</label>
     <label class="chk"><input type="checkbox" data-scope="set" data-f="auto" ${E.auto ? 'checked' : ''}> 시간이 끝나면 자동으로 넘어가기</label>
@@ -1259,6 +1277,31 @@ function readFile(file) {
   };
   fr.readAsArrayBuffer(file);
 }
+/* 엑셀 여러 개를 한꺼번에: 파일 하나 = 단원 하나 (평가지 PDF도 같은 순서로 올리면 쪽 번호를 자동으로 이어 붙여요) */
+const readX = f => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => { try { ok(parseWB(XLSX.read(new Uint8Array(fr.result), { type: 'array' }))); } catch (e) { no(e); } }; fr.onerror = no; fr.readAsArrayBuffer(f); });
+function unitName(fn) { return fn.replace(/\.[^.]+$/, '').replace(/(답칸|정답|평가지|문제지|답지)/g, ' ').replace(/[_\s]+/g, ' ').replace(/^\S*\d+-\d+\s+/, '').trim() || fn; }
+async function readFiles(files) {
+  const fs = files.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  const spans = E.spans || [];
+  const byIdx = E.sheet && spans.length === fs.length;
+  let all = [], off = 0;
+  try {
+    for (let k = 0; k < fs.length; k++) {
+      const rows = await readX(fs[k]);
+      if (!rows.length) { toast(`${fs[k].name}: 문제를 찾지 못했어요`); continue; }
+      const un = unitName(fs[k].name), start = byIdx ? spans[k].start : off;
+      let mx = 0;
+      rows.forEach(r => { const g = parseInt(r.pg) || 0; if (g) { mx = Math.max(mx, g); if (E.sheet) r.pg = String(g + start); } if (!r.unit) r.unit = un; });
+      off = start + (byIdx ? spans[k].n : mx);
+      all = all.concat(rows);
+    }
+  } catch (e) { return toast('엑셀 파일을 읽지 못했어요'); }
+  if (!all.length) return;
+  all.forEach((r, i) => { r.no = String(i + 1); });
+  E.rows = all; rerender();
+  const nu = new Set(all.map(r => r.unit)).size;
+  toast(`엑셀 ${fs.length}개 → ${nu}단원 ${all.length}문제를 불러왔어요` + (E.sheet && !byIdx ? ' (평가지 PDF 수와 엑셀 수가 달라 쪽 번호를 추정했어요. 문항 위치를 확인해 주세요)' : ''));
+}
 async function saveRoom() {
   const err = $('#setup-err'); err.textContent = ''; fixE();
   const self = E.mode === 'self';
@@ -1270,7 +1313,7 @@ async function saveRoom() {
   const defPts = Math.max(1, parseFloat(E.points) || 10);
   const qs = rowsToQs(rows, defPts);
   E.createdAt = E.createdAt || Date.now();
-  const meta = { title: (E.title || '').trim() || '퀴즈', mode: E.mode, input: E.input, grading: E.grading, showRank: !!E.showRank, timeLimit: Math.max(0, parseInt(E.timeLimit) || 0), points: defPts, speed: !self && !!E.speed, lenient: E.lenient !== false, change: !!E.change, auto: !!E.auto, qView: E.mode === 'web' && E.qView === 'teacher' ? 'teacher' : 'all', total: qs.length, createdAt: E.createdAt };
+  const meta = { title: (E.title || '').trim() || '퀴즈', mode: E.mode, input: E.input, grading: E.grading, showRank: !!E.showRank, timeLimit: Math.max(0, parseInt(E.timeLimit) || 0), points: defPts, speed: !self && !!E.speed, combo: !self && !!E.combo, fun: !self && E.fun !== false, lenient: E.lenient !== false, change: !!E.change, auto: !!E.auto, qView: E.mode === 'web' && E.qView === 'teacher' ? 'teacher' : 'all', total: qs.length, createdAt: E.createdAt };
   try {
     let code = E.code; const isNew = !code;
     if (isNew) {
@@ -1281,7 +1324,7 @@ async function saveRoom() {
     const updates = { [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pub };
     if (isNew) updates[`quizboard/${code}/state`] = { q: -1, phase: 'idle' };
     await db.ref().update(updates);
-    LS.set('qb_room:' + code, { title: meta.title, mode: E.mode, input: E.input, grading: E.grading, timeLimit: meta.timeLimit, points: defPts, speed: E.speed, lenient: E.lenient !== false, change: E.change, auto: E.auto, qView: E.qView, showRank: E.showRank, nSelf: E.nSelf, createdAt: E.createdAt, rows: self ? [] : E.rows });
+    LS.set('qb_room:' + code, { title: meta.title, mode: E.mode, input: E.input, grading: E.grading, timeLimit: meta.timeLimit, points: defPts, speed: E.speed, combo: E.combo, fun: E.fun, lenient: E.lenient !== false, change: E.change, auto: E.auto, qView: E.qView, showRank: E.showRank, nSelf: E.nSelf, createdAt: E.createdAt, rows: self ? [] : E.rows });
     const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: E.createdAt, mode: E.mode }); LS.set('qb_rooms', rooms);
     openRoom(code);
   } catch (e) { err.textContent = '저장에 실패했어요. Firebase 규칙(quizboard 경로)을 확인해 주세요.'; }
@@ -1312,7 +1355,7 @@ async function openRoom(code) {
     if (!rows) {
       rows = rowsFromPub(pub);
       if (meta.grading === 'auto') {
-        E = Object.assign(defaultsE(), { code, title: meta.title, mode: meta.mode, input: meta.input, grading: meta.grading, timeLimit: meta.timeLimit, points: meta.points, speed: meta.speed, lenient: meta.lenient, change: meta.change, auto: meta.auto, qView: meta.qView, showRank: meta.showRank, nSelf: meta.total, createdAt: meta.createdAt || 0, rows });
+        E = Object.assign(defaultsE(), { code, title: meta.title, mode: meta.mode, input: meta.input, grading: meta.grading, timeLimit: meta.timeLimit, points: meta.points, speed: meta.speed, combo: meta.combo, fun: meta.fun, lenient: meta.lenient, change: meta.change, auto: meta.auto, qView: meta.qView, showRank: meta.showRank, nSelf: meta.total, createdAt: meta.createdAt || 0, rows });
         toast('이 기기에는 정답이 없어요. 정답을 다시 입력(엑셀)해 주세요.'); return renderSetup();
       }
     }
@@ -1359,6 +1402,7 @@ function renderLive() {
   const R = p => db.ref(`quizboard/${T.code}/${p}`);
   T.curQ = -2;
   listen(R('state'), v => { if (!T) return; T.state = v || { q: -1, phase: 'idle' }; attachQ(); updateLive(); });
+  listen(R('reveal'), v => { if (!T) return; T.rv = v || {}; updateLive(); });
   listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
   tick = setInterval(teacherTick, 250);
 }
@@ -1406,7 +1450,7 @@ function ctrlHTML() {
     const [tt, tc] = timerInfo();
     h += `<div id="t-timer" class="timer ${tc}">${tt}</div>`;
     if (q.answer) h += ph === 'revealed'
-      ? `<div class="ans-big"><small>정답</small><b>${esc(dispAnswer(q))}</b></div>`
+      ? `<div class="ans-big"><small>정답</small><b>${esc(dispAnswer(q))}</b></div>${(() => { const e = entriesOf(T.rv).find(([k]) => k == st.q); return e && e[1].hl ? hlHTML(e[1].hl) : ''; })()}`
       : `<div class="ansbox">정답: ${T.showAns ? esc(dispAnswer(q)) : '••••••'} <button class="btn sm" style="margin-left:8px" data-act="toggleAns">${T.showAns ? '숨기기' : '보기 👁'}</button></div>`;
     const noun = m.input === 'none' ? '준비' : '제출';
     if (ph === 'open') {
@@ -1601,26 +1645,59 @@ const baseRef = () => db.ref(`quizboard/${T.code}`);
 async function startQ(i) {
   const t = now(), lim = T.meta.timeLimit || 0, u = {}, players = await freshPlayers();
   u[`answers/${i}`] = null; u[`draft/${i}`] = null; u[`marks/${i}`] = null; u[`reveal/${i}`] = null;
-  entriesOf(players).forEach(([id, p]) => { u[`players/${id}/scores/${i}`] = null; u[`players/${id}/oks/${i}`] = null; u[`players/${id}/score`] = totalExcept(p, i); });
+  entriesOf(players).forEach(([id, p]) => { u[`players/${id}/scores/${i}`] = null; u[`players/${id}/oks/${i}`] = null; u[`players/${id}/cb/${i}`] = null; u[`players/${id}/score`] = totalExcept(p, i); });
   u.state = { q: i, phase: 'open', startedAt: t, endsAt: lim ? t + lim * 1000 : null };
   T.showAns = false; T.peek = false; T.group = false; if (T.overlay === 'zoom') T.overlay = null;
   await baseRef().update(u);
 }
+const streakOf = (p, i) => { let n = 0; for (let j = i - 1; j >= 0; j--) { const o = entriesOf(p.oks).find(([k]) => +k === j); if (o && o[1] == 1) n++; else break; } return n; };
 async function commitScores(i, okOf) {
   const st = T.state, q = T.qs[i], m = T.meta, lim = m.timeLimit || 0;
   const ans = (await db.ref(`quizboard/${T.code}/answers/${i}`).once('value')).val() || {}, players = await freshPlayers();
-  const u = {};
+  const u = {}, info = [];
   entriesOf(players).forEach(([id, p]) => {
-    const a = ans[id]; let ok = false, pts = 0;
-    if (okOf(id, a, q)) { ok = true; pts = q.points; if (m.speed && lim && a && a.t && st.startedAt) pts += Math.round(q.points * 0.5 * Math.max(0, 1 - (a.t - st.startedAt) / (lim * 1000))); }
-    u[`players/${id}/scores/${i}`] = pts; u[`players/${id}/oks/${i}`] = ok ? 1 : 0; u[`players/${id}/score`] = totalExcept(p, i) + pts;
+    const a = ans[id]; let ok = false, pts = 0, cb = 0, sec = null;
+    if (okOf(id, a, q)) {
+      ok = true; pts = q.points;
+      if (m.speed && lim && a && a.t && st.startedAt) pts += Math.round(q.points * 0.5 * Math.max(0, 1 - (a.t - st.startedAt) / (lim * 1000)));
+      cb = streakOf(p, i) + 1;
+      if (m.combo && cb >= 2) pts += Math.round(q.points * Math.min(0.5, 0.1 * (cb - 1)));
+      if (a && a.t && st.startedAt) sec = Math.max(0, (a.t - st.startedAt) / 1000);
+    }
+    u[`players/${id}/scores/${i}`] = pts; u[`players/${id}/oks/${i}`] = ok ? 1 : 0; u[`players/${id}/cb/${i}`] = cb; u[`players/${id}/score`] = totalExcept(p, i) + pts;
+    info.push({ id, name: p.name || '?', ok, cb, sec, before: totalExcept(p, i), after: totalExcept(p, i) + pts });
   });
+  if (m.fun !== false && m.mode !== 'sheet' && m.grading !== 'self') { const hl = pickHighlight(info, m); if (hl) u[`reveal/${i}/hl`] = hl; }
   return u;
+}
+/* 문제가 끝날 때 보여줄 "이번 문제 하이라이트" 한 가지를 랜덤으로 골라요 */
+function pickHighlight(info, m) {
+  if (info.length < 2) return null;
+  const rankOf = key => { const s = info.map(x => x[key]).sort((a, b) => b - a); return x => s.indexOf(x[key]) + 1; };
+  const rb = rankOf('before'), ra = rankOf('after'), C = [];
+  const okn = info.filter(x => x.ok);
+  const timed = okn.filter(x => x.sec != null);
+  if (timed.length) { const mn = Math.min(...timed.map(x => x.sec)); const w = timed.filter(x => x.sec === mn); C.push({ k: 'fast', n: w.map(x => x.name).slice(0, 3), c: w.length, v: Math.round(mn * 10) / 10 }); }
+  if (m.showRank) {
+    const mx = Math.max(...info.map(x => x.after)); if (mx > 0) { const w = info.filter(x => x.after === mx); C.push({ k: 'top', n: w.map(x => x.name).slice(0, 3), c: w.length, v: mx }); }
+    const g = info.map(x => ({ x, d: rb(x) - ra(x) })).filter(o => o.d >= 2); if (g.length) { const md = Math.max(...g.map(o => o.d)); const w = g.filter(o => o.d === md); C.push({ k: 'rise', n: w.map(o => o.x.name).slice(0, 3), c: w.length, v: md }); }
+  }
+  const cm = Math.max(0, ...info.map(x => x.cb)); if (cm >= 2) { const w = info.filter(x => x.cb === cm); C.push({ k: 'combo', n: w.map(x => x.name).slice(0, 3), c: w.length, v: cm }); }
+  if (okn.length === info.length && info.length >= 3) C.push({ k: 'all', n: [], c: info.length, v: 0 });
+  if (!okn.length) C.push({ k: 'none', n: [], c: 0, v: 0 });
+  return C.length ? C[Math.floor(Math.random() * C.length)] : null;
+}
+function hlHTML(hl) {
+  if (!hl) return '';
+  const nm = (hl.n || []).map(esc).join(', ') + ((hl.c || 0) > (hl.n || []).length ? ` 외 ${hl.c - hl.n.length}명` : '');
+  const T_ = { fast: ['⚡', '번개 손!', `이번 문제 가장 빨리 맞힌 사람`, `${hl.v}초`], top: ['👑', '현재 1등!', '지금 가장 높은 점수', `${hl.v}점`], rise: ['🚀', '순위 급상승!', '이번 문제로 가장 많이 올랐어요', `${hl.v}계단 ↑`], combo: ['🔥', '콤보왕!', '가장 길게 연속으로 맞히고 있어요', `${hl.v}연속`], all: ['🎉', '전원 정답!', '우리 반 모두 맞혔어요', `${hl.c}명`], none: ['😮', '아무도 못 맞혔어요!', '어려운 문제였어요. 해설을 같이 볼까요?', ''] }[hl.k];
+  if (!T_) return '';
+  return `<div class="hl hl-${hl.k}"><div class="hl-ic">${T_[0]}</div><div class="hl-t"><small>${T_[1]}</small>${nm ? `<b>${nm}</b>` : ''}<span>${T_[2]}${T_[3] ? ` · <em>${T_[3]}</em>` : ''}</span></div></div>`;
 }
 async function doReveal() {
   const st = T.state, i = st.q, q = T.qs[i], lim = T.meta.timeLimit || 0;
   const u = await commitScores(i, (id, a) => a && a.value !== '(그림)' && !(lim && st.endsAt && a.t > st.endsAt + 1500) && grade(q, a.value));
-  u[`reveal/${i}`] = { answer: dispAnswer(q), explanation: q.explanation || '' }; u['state/phase'] = 'revealed';
+  { const hl = u[`reveal/${i}/hl`]; delete u[`reveal/${i}/hl`]; u[`reveal/${i}`] = Object.assign({ answer: dispAnswer(q), explanation: q.explanation || '' }, hl ? { hl } : {}); } u['state/phase'] = 'revealed';
   await baseRef().update(u);
 }
 async function doStartGrading() { T.group = false; await baseRef().child('state/phase').set('grading'); }
@@ -1630,7 +1707,7 @@ async function doFinalizeTeacher() {
   const unmarked = entriesOf(ans).filter(([id]) => T.players[id] && !marks[id]).length;
   if (unmarked > 0 && !confirm(`아직 채점하지 않은 답이 ${unmarked}개 있어요. 오답으로 처리하고 확정할까요?`)) return false;
   const u = await commitScores(i, id => marks[id] && marks[id].ok == 1);
-  u[`reveal/${i}`] = { answer: q.answer ? dispAnswer(q) : '', explanation: q.explanation || '' }; u['state/phase'] = 'revealed';
+  { const hl = u[`reveal/${i}/hl`]; delete u[`reveal/${i}/hl`]; u[`reveal/${i}`] = Object.assign({ answer: q.answer ? dispAnswer(q) : '', explanation: q.explanation || '' }, hl ? { hl } : {}); } u['state/phase'] = 'revealed';
   await baseRef().update(u);
 }
 async function doRevealSelf() { await baseRef().child('state/phase').set('revealed'); }
@@ -1664,31 +1741,44 @@ async function saveRecord() {
     const sa = (await db.ref(`quizboard/${T.code}/sheetAns`).once('value')).val() || {};
     T.qs.forEach((q, i) => { A[i] = {}; entriesOf(sa).forEach(([pid, x]) => { const v = x && x.a ? x.a[i] : undefined; if (v !== undefined && v !== null && v !== '') A[i][pid] = { value: v }; }); });
   } else if (m.input === 'text') A = (await db.ref(`quizboard/${T.code}/answers`).once('value')).val() || {};
-  const date = ymd(new Date(now())), id = `${T.code}_${m.createdAt || 0}`;
-  const qs = T.qs.map(q => ({ t: q.text || '', a: q.answer ? dispAnswer(q) : '', p: q.points }));
-  let okSum = 0, totSum = 0;
-  const ps = list.map(p => {
+  const date = ymd(new Date(now())), baseId = `${T.code}_${m.createdAt || 0}`;
+  const qsAll = T.qs.map(q => ({ t: q.text || '', a: q.answer ? dispAnswer(q) : '', p: q.points }));
+  const psAll = list.map(p => {
     const pp = players[p.id];
     return {
       n: p.name, no: p.no || '', s: p.score, k: p.ok, r: p.rank,
       q: T.qs.map((q, i) => {
         const a = qOf(A, i)[p.id], o = entriesOf(pp.oks).find(([k]) => k == i), s = entriesOf(pp.scores).find(([k]) => k == i);
-        const ov = o ? +o[1] : -1; if (o) { totSum++; if (ov === 1) okSum++; }
+        const ov = o ? +o[1] : -1;
         return { a: a ? dispValue({ n: qInfo(q).n, choices: q.choices }, a.value) : (m.input === 'draw' && o ? '(그림)' : ''), o: ov, s: s ? +s[1] : 0 };
       })
     };
   });
-  const rec = { code: T.code, title: m.title, mode: m.mode, input: m.input, grading: m.grading, showRank: !!m.showRank, date, at: now(), nq: qs.length, np: ps.length, qs, ps };
-  const idx = { code: T.code, title: m.title, date, at: rec.at, nq: qs.length, np: ps.length, avg: totSum ? Math.round(okSum / totSum * 100) : 0 };
-  const old = (await db.ref(`quizboard/_archive/data/${id}/date`).once('value')).val();
-  const u = {}; if (old && old !== date) u[`quizboard/_archive/index/${old}/${id}`] = null;
-  u[`quizboard/_archive/index/${date}/${id}`] = idx; u[`quizboard/_archive/data/${id}`] = rec;
-  // 학생별 누적 기록 (이름 기준으로 퀴즈마다 한 줄씩 쌓여요 · 선생님이 같은 학생으로 묶은 이름은 한 곳에 모여요)
+  // 단원이 있는 평가지는 단원마다 따로 기록해요 (결과·누적 기록을 단원별로 관리)
+  const units = m.mode === 'sheet' ? [...new Set(T.qs.map(q => q.unit).filter(Boolean))] : [];
+  const parts = units.length ? units.map((un, k) => ({ idxs: T.qs.map((q, i) => (q.unit === un ? i : -1)).filter(i => i >= 0), id: `${baseId}_u${k + 1}`, title: `${m.title} · ${un}` }))
+    : [{ idxs: T.qs.map((_, i) => i), id: baseId, title: m.title }];
   let am = {}; try { am = await aliasMap(); } catch (e) { }
-  ps.forEach(p => {
-    const x = []; p.q.forEach((c, i) => { if (c.o === 0) x.push(i + 1); });
-    u[`quizboard/_archive/students/${stuKey(am, p)}/${id}`] = { n: p.n, no: p.no || '', t: m.title, d: date, at: rec.at, s: p.s, k: p.k, nq: qs.length, r: p.r, np: ps.length, sr: !!m.showRank, x };
-  });
+  const u = {};
+  for (const part of parts) {
+    const id = part.id, qs = part.idxs.map(i => qsAll[i]);
+    let okSum = 0, totSum = 0;
+    let ps = psAll.map(p => {
+      const q = part.idxs.map(i => p.q[i]); q.forEach(c => { if (c.o >= 0) { totSum++; if (c.o === 1) okSum++; } });
+      return units.length ? { n: p.n, no: p.no, s: Math.round(q.reduce((t, c) => t + (c.s || 0), 0) * 10) / 10, k: q.filter(c => c.o === 1).length, r: 0, q } : Object.assign({}, p, { q });
+    });
+    if (units.length) { const sorted = ps.map(p => p.s).sort((x, y) => y - x); ps.forEach(p => { p.r = sorted.indexOf(p.s) + 1; }); ps.sort((x, y) => x.r - y.r); }
+    const rec = { code: T.code, title: part.title, mode: m.mode, input: m.input, grading: m.grading, showRank: !!m.showRank, date, at: now(), nq: qs.length, np: ps.length, qs, ps };
+    const idx = { code: T.code, title: part.title, date, at: rec.at, nq: qs.length, np: ps.length, avg: totSum ? Math.round(okSum / totSum * 100) : 0 };
+    const old = (await db.ref(`quizboard/_archive/data/${id}/date`).once('value')).val();
+    if (old && old !== date) u[`quizboard/_archive/index/${old}/${id}`] = null;
+    u[`quizboard/_archive/index/${date}/${id}`] = idx; u[`quizboard/_archive/data/${id}`] = rec;
+    // 학생별 누적 기록 (번호 기준으로 퀴즈마다 한 줄씩 쌓여요 · 선생님이 같은 학생으로 묶은 이름은 한 곳에 모여요)
+    ps.forEach(p => {
+      const x = []; p.q.forEach((c, i) => { if (c.o === 0) x.push(i + 1); });
+      u[`quizboard/_archive/students/${stuKey(am, p)}/${id}`] = { n: p.n, no: p.no || '', t: part.title, d: date, at: rec.at, s: p.s, k: p.k, nq: qs.length, r: p.r, np: ps.length, sr: !!m.showRank, x };
+    });
+  }
   await db.ref().update(u);
   toast('퀴즈 결과가 기록으로 저장됐어요');
 }
@@ -1907,7 +1997,7 @@ const A = {
   exportRes() { exportRes(); },
   editRoom() {
     const l = T.local || {}, m = T.meta;
-    E = Object.assign(defaultsE(), { code: T.code, title: m.title, mode: m.mode, input: m.input, grading: m.grading, timeLimit: m.timeLimit, points: m.points, speed: m.speed, change: m.change, auto: m.auto, qView: m.qView, showRank: m.showRank, nSelf: m.total, createdAt: m.createdAt || 0, rows: m.mode === 'self' ? [] : JSON.parse(JSON.stringify(l.rows && l.rows.length ? l.rows : T.qs.map(q => ({ text: q.text, choicesStr: q.choices.join(' | '), nChoices: q.nChoices || '', answer: q.answer, points: '', explanation: q.explanation, image: q.image })))) });
+    E = Object.assign(defaultsE(), { code: T.code, title: m.title, mode: m.mode, input: m.input, grading: m.grading, timeLimit: m.timeLimit, points: m.points, speed: m.speed, combo: m.combo, fun: m.fun, change: m.change, auto: m.auto, qView: m.qView, showRank: m.showRank, nSelf: m.total, createdAt: m.createdAt || 0, rows: m.mode === 'self' ? [] : JSON.parse(JSON.stringify(l.rows && l.rows.length ? l.rows : T.qs.map(q => ({ text: q.text, choicesStr: q.choices.join(' | '), nChoices: q.nChoices || '', answer: q.answer, points: '', explanation: q.explanation, image: q.image })))) });
     renderSetup();
   },
   toggleAns() { T.showAns = !T.showAns; drawLive(); },
@@ -2157,7 +2247,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'stu-sort' && STU) { STU.sort = e.target.value; drawStudents(); return; }
   if (e.target.id === 'bt') { const w = $('#bcw'); if (w) w.style.display = e.target.value === 'mc' ? '' : 'none'; return; }
   if (e.target.dataset.change === 'sheetfile') { addSheetFiles(e.target.files); return; }
-  if (e.target.dataset.change === 'xfile') { const f = e.target.files[0]; if (f) readFile(f); } else onField(e);
+  if (e.target.dataset.change === 'xfile') { const fs = Array.from(e.target.files || []); if (fs.length > 1) readFiles(fs); else if (fs[0]) readFile(fs[0]); } else onField(e);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && view === 'sheetEdit' && E && E.placing != null) { E.placing = null; bxUpdateUI(); return; }
@@ -2213,7 +2303,7 @@ async function addSheetFiles(files) {
   say('변환하는 중…');
   try {
     for (const f of arr) {
-      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) E.newPages = (E.newPages || []).concat(await pdfToPages(f, (i, n) => say(`${f.name} 변환 중… ${i}/${n}쪽`)));
+      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) { const pg = await pdfToPages(f, (i, n) => say(`${f.name} 변환 중… ${i}/${n}쪽`)); (E.spans = E.spans || []).push({ name: f.name, start: (E.newPages || []).length, n: pg.length }); E.newPages = (E.newPages || []).concat(pg); }
       else if (/^image\//.test(f.type)) E.newPages = (E.newPages || []).concat(await imgToPage(f));
       else if (/\.hwpx?$/i.test(f.name)) toast('한글 파일은 바로 읽을 수 없어요. 한글에서 "PDF로 저장"한 파일을 올려 주세요.');
       else toast(`${f.name}: 지원하지 않는 파일이에요`);
@@ -2394,7 +2484,7 @@ async function saveSheet() {
       for (let i = 0; i < pages.length; i++) { if (btn) btn.textContent = `업로드 중… ${i + 1}/${pages.length}쪽`; await db.ref(`${base}/pages/${i}`).set(pages[i]); }
     }
     const qs = rowsToQs(rows, 10);
-    const key = rows.map((r, i) => ({ type: qs[i].type, choicesStr: qs[i].type === 'mc' ? String(r.choicesStr || '') : '', nChoices: qs[i].type === 'mc' ? String(r.nChoices || '') : '', answer: qs[i].answer, points: String(r.points || ''), explanation: String(r.explanation || ''), pg: String(r.pg || ''), bx: String(r.bx ?? ''), by: String(r.by ?? ''), bw: String(r.bw ?? ''), bh: String(r.bh ?? ''), lb: String(r.lb || '') }));
+    const key = rows.map((r, i) => ({ type: qs[i].type, choicesStr: qs[i].type === 'mc' ? String(r.choicesStr || '') : '', nChoices: qs[i].type === 'mc' ? String(r.nChoices || '') : '', answer: qs[i].answer, points: String(r.points || ''), explanation: String(r.explanation || ''), pg: String(r.pg || ''), bx: String(r.bx ?? ''), by: String(r.by ?? ''), bw: String(r.bw ?? ''), bh: String(r.bh ?? ''), lb: String(r.lb || ''), unit: String(r.unit || '') }));
     const np = pages.length || E.np, kb = pages.length ? Math.round(pages.reduce((t, d) => t + d.length * .75, 0) / 1024) : (E.kb || 0);
     await db.ref().update({ [`${base}/key`]: key, [`quizboard/_sheetidx/${sid}`]: { title: (E.title || '').trim() || '평가지', np, nq: rows.length, at: Date.now(), date: ymd(new Date()), kb } });
     toast('평가지를 저장했어요'); renderSheets();
@@ -2451,7 +2541,7 @@ async function sheetRoomOpen(sid) {
     for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
     if (!code) return toast('방 코드를 만들지 못했어요');
     const meta = { title: v.title, mode: 'sheet', sheetId: sid, np: v.np, input: 'text', grading: 'auto', showRank: true, pubRank: pub, timeLimit: opt.hw ? 0 : Math.max(0, Math.round((parseFloat(minRaw) || 0) * 60)), points: 10, speed: false, lenient: true, change: true, auto: true, total: qs.length, createdAt: Date.now(), showAns: opt.showAns, retry, rmode, homework: !!opt.hw };
-    const pubQ = qs.map(q => ({ n: qInfo(q).n, ox: q.type === 'ox', essay: q.type === 'essay', multi: q.type === 'mc' && isMultiAns(q.answer), text: '', choices: q.type === 'mc' ? q.choices : [], image: '', box: q.box || null, lb: q.label || '' }));
+    const pubQ = qs.map(q => ({ n: qInfo(q).n, ox: q.type === 'ox', essay: q.type === 'essay', multi: q.type === 'mc' && isMultiAns(q.answer), text: '', choices: q.type === 'mc' ? q.choices : [], image: '', box: q.box || null, lb: q.label || '', u: q.unit || '' }));
     const upd = {};
     upd[`quizboard/${code}/retryKey`] = qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points }));   // 제출하면 학생 기기에서 바로 채점하려고 정답을 함께 둬요 (재도전·평가 공통)
     await db.ref().update({ ...upd, [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pubQ, [`quizboard/${code}/state`]: opt.hw ? { q: 0, phase: 'open', startedAt: Date.now(), endsAt: null } : { q: -1, phase: 'idle' } });
@@ -2638,7 +2728,7 @@ function shResultHTML() {
   const sh = S.sh, me = S.players[S.pid] || {}, N = S.qs.length, key = S.sheetKey || {}, sub = sh.sub || sh.ans;
   const oks = entriesOf(me.oks), okOf = i => { const e = oks.find(([k]) => k == i); return e ? +e[1] : -1; };
   const mine = ranked(S.players).find(x => x.id === S.pid), pubRank = S.meta.pubRank;
-  return `<div class="card center">${ic(fin ? 'trophy' : 'check')}<h2>${fin ? '평가 끝!' : '제출 완료!'}</h2><div class="kv"><b style="font-size:30px">${me.score || 0}점</b> · 정답 ${mine ? mine.ok : 0}/${N}${fin && pubRank && mine ? ` · ${mine.rank}위` : ''}</div>${!shItemsVisible() ? `<p class="muted" style="margin:6px 0 0">${fin ? '문제별 결과는 공개하지 않는 평가예요' : '다시 낼 수 없어요. 문제별 결과는 선생님이 평가를 끝내면 볼 수 있어요'}</p>` : fin ? '' : '<p class="muted" style="margin:6px 0 0">정답은 선생님이 끝내면 볼 수 있어요</p>'}</div>` + (!shItemsVisible() ? '' : `
+  return `<div class="card center">${ic(fin ? 'trophy' : 'check')}<h2>${fin ? '평가 끝!' : '제출 완료!'}</h2><div class="kv"><b style="font-size:30px">${me.score || 0}점</b> · 정답 ${mine ? mine.ok : 0}/${N}${fin && pubRank && mine ? ` · ${mine.rank}위` : ''}</div>${unitChips(unitStats(S.qs, i => S.rk && S.rk[i] ? S.rk[i].points : 0, me))}${!shItemsVisible() ? `<p class="muted" style="margin:6px 0 0">${fin ? '문제별 결과는 공개하지 않는 평가예요' : '다시 낼 수 없어요. 문제별 결과는 선생님이 평가를 끝내면 볼 수 있어요'}</p>` : fin ? '' : '<p class="muted" style="margin:6px 0 0">정답은 선생님이 끝내면 볼 수 있어요</p>'}</div>` + (!shItemsVisible() ? '' : `
   <div class="card"><h3>문제별 결과</h3><div class="rscroll"><table class="rtbl"><thead><tr><th>번호</th><th>결과</th><th class="l">내 답</th><th class="l">정답</th></tr></thead><tbody>` +
     S.qs.map((q, i) => { const v = sub[i], k = key[i]; return `<tr><td>${esc(shLbl(i))}</td><td>${q.essay && okOf(i) < 0 ? '<span class="muted" style="font-size:12px">채점 중</span>' : markO(okOf(i))}</td><td class="l">${v ? esc(shText(q, v)) : '<span class="muted">-</span>'}</td><td class="l">${k ? esc(k.a || '') : '<span class="muted">-</span>'}${k && k.e ? `<div class="muted" style="font-size:12px">${esc(k.e)}</div>` : ''}</td></tr>`; }).join('') +
     `</tbody></table></div></div>`);
@@ -2686,6 +2776,7 @@ function shRefreshBits() {
       ? (me.tries ? `${me.score || 0}점 · ${S.qs.length}문제 중 ${ok}개 맞힘 · ${me.tries}번째 도전` : '다 풀고 채점받기를 눌러요')
       : `⭕ ${ok}개 맞힘${bad ? ` · ❌ 다시 풀 문제 ${bad}개` : ''}${me.tries ? ` · ${me.tries}번째 도전` : ''}`;
     const sc = $('#sh-score'); if (sc) sc.innerHTML = rmOf(S.meta) === 'retryScore' && me.tries && !done ? `<b>${me.score || 0}점</b><span>${S.qs.length}문제 중 ${ok}개를 맞혔어요. 틀린 문제를 찾아 고친 뒤 다시 채점받아요.</span>` : '';
+    if (sc && me.tries) sc.innerHTML += unitChips(unitStats(S.qs, i => S.rk && S.rk[i] ? S.rk[i].points : 0, me));
     const lbl = done ? '완료! 친구들을 기다려요' : (me.tries ? '다시 채점받기' : '제출하고 채점받기');
     const b = $('#sh-submit'); if (b) { b.textContent = lbl; b.classList.toggle('done', done); b.disabled = !st || st.phase !== 'open' || done; }
     const b2 = $('#sh-submit2'); if (b2) { b2.textContent = done ? '🎉' : '채점'; b2.disabled = !st || st.phase !== 'open' || done; }
