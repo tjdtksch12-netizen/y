@@ -210,7 +210,7 @@ textarea.shinl{height:auto}
 .tbl{overflow-x:auto}.tbl table{border-collapse:collapse;min-width:900px;width:100%}
 .tbl th{font-size:12px;text-align:left;color:var(--mute);padding:4px}.tbl td{padding:3px}
 .tbl td input{padding:7px 8px;font-size:14px;border-radius:8px}.tbl td.no{font-weight:800;text-align:center;width:36px}
-.tbl.dimq .qcol{opacity:.4}
+.tbl.dimq .qcol:not(.chcol){opacity:.4}
 .note{font-size:13px;color:var(--mute);margin:6px 0}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
 .mcard{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;background:#fff;margin:0}
@@ -852,7 +852,7 @@ function startStudent(code, pid, name) {
   listen(R('sheetKey'), v => { if (!S) return; S.sheetKey = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
   listen(R(`sheetAns/${pid}`), v => { if (!S) return; S.sheetSub = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
   listen(R('meta'), v => { if (!S) return; if (!v) { LS.del('quizsess'); toast('방이 사라졌어요'); return renderHome(); } S.meta = normMeta(v); $('#s-title').textContent = S.meta.title || '퀴즈'; renderAll(); });
-  listen(R('questions'), v => { if (!S) return; S.qs = toArr(v).map(q => ({ n: q.n || 0, ox: !!q.ox && (q.n || 0) === 2, essay: !!q.essay, multi: !!q.multi, box: q.box || null, label: q.lb || '', unit: q.u || '', text: q.text || '', choices: toArr(q.choices), image: q.image || '' })); renderAll(); });
+  listen(R('questions'), v => { if (!S) return; S.qsSig = (() => { const j = JSON.stringify(v) || ''; let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; return h; })(); S.qs = toArr(v).map(q => ({ n: q.n || 0, ox: !!q.ox && (q.n || 0) === 2, essay: !!q.essay, multi: !!q.multi, box: q.box || null, label: q.lb || '', unit: q.u || '', text: q.text || '', choices: toArr(q.choices), image: q.image || '' })); renderAll(); });
   listen(R('state'), v => { if (!S) return; S.state = v; onStateChange(); });
   listen(R('reveal'), v => { if (!S) return; S.reveal = v || {}; renderAll(); });
   listen(R('players'), v => { if (!S) return; S.players = cleanPlayers(v); if (!S.players[pid] && S.meta) { LS.del('quizsess'); toast('참가자 목록에서 빠졌어요. 다시 입장해 주세요.'); return renderHome(); } if (S.meta && (S.meta.mode === 'sheet' || S.meta.mode === 'shot')) renderAll(); else refreshDynSoon(); });
@@ -928,7 +928,7 @@ function openHTML(q) {
     if (q.ox) {
       h += '<div class="choices ox">' + [['1', 'O', 'o'], ['2', 'X', 'x']].map(([v, t, c]) => `<button class="ch big oxb ${c} ${S.pick == v ? 'sel' : ''}" data-act="pick" data-v="${v}">${t}</button>`).join('') + '</div>';
     } else if (q.n >= 2) {
-      h += '<div class="choices">' + Array.from({ length: q.n }, (_, i) => `<button class="ch big ${S.pick == String(i + 1) ? 'sel' : ''}" data-act="pick" data-v="${i + 1}"><b>${CIRC9[i]}</b>${m.mode === 'web' && q.choices[i] ? `<span>${esc(q.choices[i])}</span>` : ''}</button>`).join('') + '</div>';
+      h += '<div class="choices">' + Array.from({ length: q.n }, (_, i) => `<button class="ch big ${S.pick == String(i + 1) ? 'sel' : ''}" data-act="pick" data-v="${i + 1}"><b>${CIRC9[i]}</b>${q.choices[i] ? `<span>${esc(q.choices[i])}</span>` : ''}</button>`).join('') + '</div>';
     } else {
       h += `<textarea id="ans" class="bigin" rows="3" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="정답을 입력하세요"></textarea>`;
     }
@@ -964,7 +964,7 @@ function renderPage() {
   const m = S.meta, st = S.state;
   if (m.mode === 'sheet') return renderSheetPage(body);
   if (m.mode === 'shot') return renderShotPage(body);
-  const key = JSON.stringify([S.curKey, st && st.phase, submitted(), S.cardOpen, S.editing, S.qs.length, m.mode, m.input, m.grading, !!revealOf()]);
+  const key = JSON.stringify([S.curKey, st && st.phase, submitted(), S.cardOpen, S.editing, S.qs.length, S.qsSig, m.mode, m.input, m.grading, !!revealOf()]);
   if (key === S.pageKey) return; S.pageKey = key;
   let h;
   if (!st || st.q < 0) h = waitHTML();
@@ -995,7 +995,7 @@ function renderCard() {
 function fillTextCard(q) {
   const box = $('#cd-fit'), v = S.myAns ? String(S.myAns.value) : '';
   let sub = '';
-  if (q.n >= 2 && !q.ox) { const n = parseInt(v); if (S.meta.mode === 'web' && q.choices[n - 1]) sub = `<div class="cd-sub">${esc(q.choices[n - 1])}</div>`; }
+  if (q.n >= 2 && !q.ox) { const n = parseInt(v); if (q.choices[n - 1]) sub = `<div class="cd-sub">${esc(q.choices[n - 1])}</div>`; }
   box.innerHTML = `<div class="cd-fitbox" id="cd-fitbox"><span class="cd-txt" id="cd-t">${esc(q.ox ? dispValue(q, v) : v)}</span></div>${sub}`;
   fitText($('#cd-t'), $('#cd-fitbox'), 640, 20);
 }
@@ -1241,7 +1241,7 @@ function renderSetup() {
   <div class="card"><h3>⑤ ${self ? '문제 수' : '문제 · 정답'}</h3>
   ${self ? `<label style="margin-top:0">문제 수</label><input type="number" min="1" max="100" data-scope="set" data-f="nSelf" value="${esc(E.nSelf)}" style="max-width:160px">` : `
     ${qTableHTML()}
-    <div class="note">${E.mode === 'web' ? '문제·보기·이미지는 학생 화면에 나와요.' : '흐리게 보이는 칸(문제·보기·이미지)은 PPT로 보여주므로 학생에게 나오지 않아요.'} ${E.grading === 'auto' ? '자동 채점이라 정답은 꼭 필요해요(*).' : '정답은 선택이에요. 적어 두면 채점할 때 “추천 ⭕”으로 표시돼요.'}</div>`}
+    <div class="note">${E.mode === 'web' ? '문제·보기·이미지는 학생 화면에 나와요.' : '흐리게 보이는 칸(문제·이미지)은 PPT로 보여주므로 학생에게 나오지 않아요. 보기 글자(예: 악기 이름)는 적어 두면 학생 화면의 번호 옆에 나와요.'} ${E.grading === 'auto' ? '자동 채점이라 정답은 꼭 필요해요(*).' : '정답은 선택이에요. 적어 두면 채점할 때 “추천 ⭕”으로 표시돼요.'}</div>`}
   </div>
   ${self ? '' : '<button class="btn big" data-act="quizPreview">미리보기</button>'}
   <button class="btn primary big" data-act="saveRoom">${E.code ? '저장하기' : '저장하고 퀴즈방 열기'}</button>
@@ -1323,7 +1323,7 @@ async function saveRoom() {
       for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
       if (!code) return err.textContent = '방 코드를 만들지 못했어요. 다시 시도해 주세요.';
     }
-    const pub = qs.map(q => { const info = qInfo(q), web = meta.mode === 'web', hideQ = meta.qView === 'teacher'; return { n: meta.input === 'text' ? info.n : 0, ox: q.type === 'ox', text: web && !hideQ ? q.text : '', choices: web ? q.choices : [], image: web && !hideQ ? q.image : '' }; });
+    const pub = qs.map(q => { const info = qInfo(q), web = meta.mode === 'web', hideQ = meta.qView === 'teacher'; return { n: meta.input === 'text' ? info.n : 0, ox: q.type === 'ox', text: web && !hideQ ? q.text : '', choices: q.choices, image: web && !hideQ ? q.image : '' }; });
     const updates = { [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pub };
     if (isNew) updates[`quizboard/${code}/state`] = { q: -1, phase: 'idle' };
     await db.ref().update(updates);
