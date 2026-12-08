@@ -2800,8 +2800,12 @@ function essayPanelHTML() {   // 서술형: 학생 답을 보며 선생님이 �
   return '<h3>서술형 채점 <span class="muted" style="font-size:13px">(⭕/❌를 누르면 점수에 바로 반영돼요)</span></h3>' + es.map(([q, i]) => {
     const done = list.filter(p => okOfP(T.players[p.id], i) >= 0).length;
     return `<div class="esq"><div class="row"><b style="flex:1">${esc(q.label || String(i + 1))}번 · 배점 ${q.points}점 <span class="muted">채점 ${done}/${list.length}</span></b><button class="btn sm" data-act="shMarkAll" data-i="${i}">미채점 모두 ⭕</button></div>${q.answer ? `<div class="ansbox">모범답안: ${esc(q.answer)}</div>` : ''}` +
-      list.map(p => { const a = T.sans[p.id] && T.sans[p.id].a, v = a ? a[i] : '', o = okOfP(T.players[p.id], i);
-        return `<div class="esa"><span class="nm">${esc(p.name)}</span><span class="tx">${v ? esc(v) : '<span class="muted">(무응답)</span>'}</span><button class="btn sm ${o === 1 ? 'primary' : ''}" data-act="shMark" data-pid="${esc(p.id)}" data-i="${i}" data-ok="1">⭕</button><button class="btn sm ${o === 0 ? 'danger' : ''}" data-act="shMark" data-pid="${esc(p.id)}" data-i="${i}" data-ok="0">❌</button></div>`; }).join('') + '</div>';
+      (() => {   // 미채점·❌는 위에, ⭕는 아래로 내려서 (잘못 눌렀으면 아래에서 다시 고쳐요)
+        const row = p => { const a = T.sans[p.id] && T.sans[p.id].a, v = a ? a[i] : '', o = okOfP(T.players[p.id], i);
+          return `<div class="esa"><span class="nm">${esc(p.name)}</span><span class="tx">${v ? esc(v) : '<span class="muted">(무응답)</span>'}</span><button class="btn sm ${o === 1 ? 'primary' : ''}" data-act="shMark" data-pid="${esc(p.id)}" data-i="${i}" data-ok="1">⭕</button><button class="btn sm ${o === 0 ? 'danger' : ''}" data-act="shMark" data-pid="${esc(p.id)}" data-i="${i}" data-ok="0">❌</button></div>`; };
+        const top = list.filter(p => okOfP(T.players[p.id], i) !== 1), low = list.filter(p => okOfP(T.players[p.id], i) === 1);
+        return (top.length ? top.map(row).join('') : '<div class="muted" style="padding:8px 4px">남은 답이 없어요. 모두 ⭕예요 👍</div>') + (low.length ? `<div class="muted" style="margin:10px 0 2px;padding-top:8px;border-top:2px dashed var(--line);font-size:13px">⭕ 채점한 답 ${low.length}명 · 잘못 눌렀다면 여기서 ❌로 고칠 수 있어요</div>` + low.map(row).join('') : '');
+      })() + '</div>';
   }).join('');
 }
 function shResaveSoon() { clearTimeout(T.rsT); T.rsT = setTimeout(() => { if (T) saveRecord().catch(() => {}); }, 2500); }   // 서술형 채점이 바뀌면 기록도 다시 저장
