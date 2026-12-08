@@ -140,6 +140,10 @@ textarea.shinl{height:auto}
 .tqo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tqo.ox{grid-template-columns:1fr 1fr}.tqc{display:flex;gap:12px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:12px 16px;font-size:clamp(18px,2.2vw,30px);font-weight:700;background:#fff}.tqc b{color:var(--pri);font-size:1.15em}.tqo.ox .tqc{justify-content:center;font-size:clamp(40px,6vw,80px)}
 .tqc.ok{border-color:#49a87d;background:#dff8e9}.tqc.dim{opacity:.4}
 @media(max-width:700px){.tqo{grid-template-columns:1fr}}
+.svframe{max-width:440px;margin:14px auto 30px;border:7px solid #1d2433;border-radius:30px;background:var(--bg,#f4f5fb);text-align:left;pointer-events:none;overflow:hidden}.svframe .wrap{padding:14px 12px}
+.pcl{display:flex;flex-direction:column;gap:6px}.pcr{display:grid;grid-template-columns:minmax(80px,1.2fr) 2fr auto auto auto;gap:10px;align-items:center;padding:6px 10px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font-size:15px}.pcr.o{border-color:#9ad8b0;background:var(--okbg)}.pcr .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pcr .pcb{height:10px;background:var(--waitbg);border-radius:99px;overflow:hidden}.pcr .pcb i{display:block;height:100%;background:var(--pri);border-radius:99px}.pcr.o .pcb i{background:var(--ok)}.pcr .x{border:0;background:transparent;color:#9aa0a6;font-size:14px;font-weight:700;cursor:pointer}.pcr .x:hover{color:#e11d48}
+.pcrev{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--line);font-size:16px}.pcrev:last-child{border-bottom:0}.pcrev>b{min-width:26px;color:var(--mute)}.pcrev .pcq{flex:1;min-width:0;overflow-wrap:anywhere}.pcrev .pcm{font-size:18px}.pcrev .pcd{flex-basis:100%;padding-left:36px;font-size:14px;color:var(--mute)}.pcrev .pcd b{color:var(--pri)}
+@media(max-width:560px){.pcr{grid-template-columns:1fr auto auto}.pcr .pcb,.pcr .muted{display:none}}
 .uchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}.uchip{background:#eef2ff;border-radius:999px;padding:4px 12px;font-size:13px}.uchip em{font-style:normal;color:#555}
 .qtext{font-size:22px;font-weight:800;margin:10px 0 14px;white-space:pre-wrap}
 .qimg{max-width:100%;max-height:300px;border-radius:12px;display:block;margin:0 auto 14px}
@@ -558,6 +562,7 @@ function normMeta(m) {
   o.showRank = o.showRank === undefined ? o.mode !== 'self' : !!o.showRank;
   o.timeLimit = +o.timeLimit || 0; o.points = +o.points || 10; o.total = +o.total || 0;
   o.qView = o.mode === 'web' && o.qView === 'teacher' ? 'teacher' : 'all';
+  o.paced = o.mode === 'web' && !!o.paced; if (o.paced) { o.input = 'text'; o.grading = 'auto'; o.qView = 'all'; o.timeLimit = 0; o.speed = false; }
   o.change = o.change !== false; o.auto = o.auto !== false; o.speed = !!o.speed; o.combo = !!o.combo; o.fun = o.fun !== false; o.lenient = o.lenient !== false;
   return o;
 }
@@ -840,22 +845,24 @@ async function joinRoomRaw(code, name, silent, no) {
   } catch (e) { fail('접속에 실패했어요. 잠시 후 다시 시도해 주세요.'); }
 }
 
+const hashStr = j => { let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; return h; };
+const stuQ = q => ({ n: q.n || 0, ox: !!q.ox && (q.n || 0) === 2, essay: !!q.essay, multi: !!q.multi, box: q.box || null, label: q.lb || '', unit: q.u || '', text: q.text || '', choices: toArr(q.choices), image: q.image || '' });
 function startStudent(code, pid, name) {
   detach(); view = 'student';
   S = { code, pid, name, meta: null, qs: [], state: null, players: {}, reveal: {}, myAns: null, myMark: null, pick: null, draft: '', curKey: null, qUnsubs: [], strokes: [], tool: { c: 0, w: 9, eraser: false }, hideTools: false, editing: false, cardOpen: true, penAt: 0, pageKey: '', cardKey: 'off', draftSent: {}, autoDone: {}, k: 1, cv: null, dims: LDIM };
   app.innerHTML = `<div class="wrap student"><div class="shead"><b id="s-title"></b><span class="chip" id="s-chip"></span></div><div id="s-body"></div><div class="foot"><a href="#" data-act="leave">나가기</a></div></div><div id="s-card" class="card-ov"></div>`;
   keepAwake(true);
-  S.sh = null; S.sheetKey = null; S.sheetSub = undefined; S.rk = null; S.shot = null; S.shotSub = null;
+  S.sh = null; S.sheetKey = null; S.sheetSub = undefined; S.rk = null; S.shot = null; S.shotSub = null; S.pc = { fb: null, mine: null, loaded: false, loading: false, nMine: 0 };
   const R = p => db.ref(`quizboard/${code}/${p}`);
   listen(R(`shots/${pid}`), v => { if (!S) return; S.shotSub = v ? Object.assign({}, v, { img: safeImg(v.img), s: num(v.s), r: num(v.r) }) : null; if (S.meta && S.meta.mode === 'shot') renderAll(); });
-  listen(R('retryKey'), v => { if (!S) return; S.rk = v ? toArr(v).map(k => ({ type: k.t, answer: k.a, choices: toArr(k.c), nChoices: k.n, points: k.p })) : null; });
+  listen(R('retryKey'), v => { if (!S) return; S.rk = v ? toArr(v).map(k => ({ type: k.t, answer: k.a, choices: toArr(k.c), nChoices: k.n, points: k.p, explanation: k.e || '' })) : null; if (S.meta && S.meta.paced) renderAll(); });
   listen(R('sheetKey'), v => { if (!S) return; S.sheetKey = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
   listen(R(`sheetAns/${pid}`), v => { if (!S) return; S.sheetSub = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
-  listen(R('meta'), v => { if (!S) return; if (!v) { LS.del('quizsess'); toast('방이 사라졌어요'); return renderHome(); } S.meta = normMeta(v); $('#s-title').textContent = S.meta.title || '퀴즈'; renderAll(); });
-  listen(R('questions'), v => { if (!S) return; S.qsSig = (() => { const j = JSON.stringify(v) || ''; let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; return h; })(); S.qs = toArr(v).map(q => ({ n: q.n || 0, ox: !!q.ox && (q.n || 0) === 2, essay: !!q.essay, multi: !!q.multi, box: q.box || null, label: q.lb || '', unit: q.u || '', text: q.text || '', choices: toArr(q.choices), image: q.image || '' })); renderAll(); });
+  listen(R('meta'), v => { if (!S) return; if (!v) { LS.del('quizsess'); toast('방이 사라졌어요'); return renderHome(); } S.meta = normMeta(v); LENIENT = S.meta.lenient !== false; $('#s-title').textContent = S.meta.title || '퀴즈'; renderAll(); });
+  listen(R('questions'), v => { if (!S) return; S.qsSig = hashStr(JSON.stringify(v) || ''); S.qs = toArr(v).map(stuQ); renderAll(); });
   listen(R('state'), v => { if (!S) return; S.state = v; onStateChange(); });
   listen(R('reveal'), v => { if (!S) return; S.reveal = v || {}; renderAll(); });
-  listen(R('players'), v => { if (!S) return; S.players = cleanPlayers(v); if (!S.players[pid] && S.meta) { LS.del('quizsess'); toast('참가자 목록에서 빠졌어요. 다시 입장해 주세요.'); return renderHome(); } if (S.meta && (S.meta.mode === 'sheet' || S.meta.mode === 'shot')) renderAll(); else refreshDynSoon(); });
+  listen(R('players'), v => { if (!S) return; S.players = cleanPlayers(v); if (!S.players[pid] && S.meta) { LS.del('quizsess'); toast('참가자 목록에서 빠졌어요. 다시 입장해 주세요.'); return renderHome(); } if (S.meta && (S.meta.mode === 'sheet' || S.meta.mode === 'shot' || S.meta.paced)) renderAll(); else refreshDynSoon(); });
   // 접속 상태: 연결이 끊기면 서버가 on=false로 표시 (교사 화면에서 🔌로 보임)
   const conn = db.ref('.info/connected'), me = R(`players/${pid}`);
   const hc = conn.on('value', s => {
@@ -964,6 +971,7 @@ function renderPage() {
   const m = S.meta, st = S.state;
   if (m.mode === 'sheet') return renderSheetPage(body);
   if (m.mode === 'shot') return renderShotPage(body);
+  if (m.paced) return renderPacedPage(body);
   const key = JSON.stringify([S.curKey, st && st.phase, submitted(), S.cardOpen, S.editing, S.qs.length, S.qsSig, m.mode, m.input, m.grading, !!revealOf()]);
   if (key === S.pageKey) return; S.pageKey = key;
   let h;
@@ -974,7 +982,7 @@ function renderPage() {
     h = st.phase === 'open' ? openHTML(q) : st.phase === 'grading' ? gradingHTML() : revealedHTML();
   }
   body.innerHTML = h;
-  const a = $('#ans'); if (a) { a.value = S.draft || ''; fitInput(a); setTimeout(() => { try { a.focus(); } catch (e) {} }, 60); }
+  const a = $('#ans'); if (a) { a.value = S.draft || ''; fitInput(a); if (!S.fake) setTimeout(() => { try { a.focus(); } catch (e) {} }, 60); }
   studentTick();
 }
 function renderCard() {
@@ -1100,10 +1108,11 @@ function refreshDyn() {
   if (S.cardKey && S.cardKey !== 'off') refreshStrip();
 }
 function studentTick() {
-  { const ss = LS.get('quizsess', null); if (S && ss && ss.code === S.code && Date.now() - (ss.at || 0) > 60000) { ss.at = Date.now(); LS.set('quizsess', ss); } }
+  { const ss = LS.get('quizsess', null); if (S && !S.fake && ss && ss.code === S.code && Date.now() - (ss.at || 0) > 60000) { ss.at = Date.now(); LS.set('quizsess', ss); } }
   if (!S || !S.state || !S.meta) return;
   if (S.meta.mode === 'shot') return;
   if (S.meta.mode === 'sheet') return sheetTick();
+  if (S.meta.paced) return;
   const st = S.state; if (st.phase !== 'open') return;
   let txt = '', pct = 0, over = false;
   if (st.endsAt) {
@@ -1116,13 +1125,14 @@ function studentTick() {
   const bar = $('#s-bar'); if (bar) { bar.style.width = pct + '%'; if (bar.parentElement) bar.parentElement.className = 'bar thick' + (st.endsAt ? tcls : ' none'); }
   if (over) {
     const sb = $('#s-submit'); if (sb) sb.disabled = true;
-    if (!submitted() && !S.autoDone[S.curKey]) { S.autoDone[S.curKey] = true; submitCurrent(true); }
+    if (!S.fake && !submitted() && !S.autoDone[S.curKey]) { S.autoDone[S.curKey] = true; submitCurrent(true); }
   }
 }
 function markWriting() {
   if (!S.draftSent[S.curKey] && S.state && S.state.q >= 0) { S.draftSent[S.curKey] = 1; db.ref(`quizboard/${S.code}/draft/${S.state.q}/${S.pid}`).set(TS).catch(() => {}); }
 }
 async function submitCurrent(force) {
+  if (S.fake) return;
   const st = S.state, m = S.meta; if (!st || st.phase !== 'open') return;
   const q = S.qs[st.q]; if (!q) return;
   const say = msg => { if (!force) toast(msg); };
@@ -1150,6 +1160,92 @@ async function selfMark(ok) {
   catch (e) { toast('저장에 실패했어요. 다시 눌러 주세요.'); }
 }
 
+/* ---------- 학생: 과제(각자 속도) · 한 문제씩 풀고 바로 채점 ---------- */
+const pcKey = () => `qb_pc:${S.code}:${S.pid}`;
+const pcMine = () => S.pc.mine || (S.pc.mine = LS.get(pcKey(), {}) || {});
+function pcCur() {   // 지금 풀 문제: 아직 안 푼 첫 번호 (새로고침·다른 기기에서도 이어져요)
+  const me = S.players[S.pid] || {}, N = S.qs.length;
+  if (S.pc.fb) return S.pc.fb.i;
+  for (let i = 0; i < N; i++) if (!findI(me.oks, i)) return i;
+  return N;
+}
+function renderPacedPage(body) {
+  const m = S.meta, st = S.state, N = S.qs.length, me = S.players[S.pid];
+  const ready = !!(st && N && S.rk && S.rk.length >= N && me), closed = !!st && st.phase === 'finished';
+  const cur = ready ? pcCur() : -1, fin = ready && (closed || cur >= N);
+  const key = JSON.stringify(['pc', ready, closed, cur, N, S.pc.fb ? S.pc.fb.i : -1, fin ? [me.score || 0, okCount(me), S.pc.nMine || 0] : 0, !!m.combo, m.showRank]);
+  if (key === S.pageKey) return; S.pageKey = key;
+  let h;
+  if (!ready) h = `<div class="card center">${ic('wait')}<h2>문제를 불러오는 중…</h2></div>`;
+  else if (S.pc.fb) h = pcFeedbackHTML();
+  else if (fin) { h = pcResultHTML(closed && cur < N); pcLoadMine(); }
+  else h = pcQuestionHTML(cur);
+  body.innerHTML = h;
+  const a = $('#ans'); if (a) { a.value = S.draft || ''; fitInput(a); if (!S.fake) setTimeout(() => { try { a.focus(); } catch (e) { } }, 60); }
+  if (!S.fake) try { window.scrollTo(0, 0); } catch (e) { }
+}
+function pcHead(i) {
+  const N = S.qs.length;
+  return `<div class="qhead">${i + 1}번 <small>/ 총 ${N}문제</small></div>` + (N > 1 && N <= 30 ? `<div class="qdots">${Array.from({ length: N }, (_, j) => `<i class="${j < i ? 'd' : j === i ? 'c' : ''}"></i>`).join('')}</div>` : `<div class="bar thick"><i style="width:${Math.round(i / N * 100)}%"></i></div>`);
+}
+function pcQuestionHTML(i) {
+  const q = S.qs[i], k = S.rk[i];
+  let h = `<div class="card">${pcHead(i)}<div class="qtext">${esc(q.text)}</div>${q.image ? `<img class="qimg" src="${esc(q.image)}" alt="">` : ''}`;
+  const sel = v => (q.multi ? String(S.pick || '').split(',').includes(String(v)) : S.pick == String(v)) ? 'sel' : '';
+  if (q.ox) h += '<div class="choices ox">' + [['1', 'O', 'o'], ['2', 'X', 'x']].map(([v, t, c]) => `<button class="ch big oxb ${c} ${sel(v)}" data-act="pcPick" data-v="${v}">${t}</button>`).join('') + '</div>';
+  else if (q.n >= 2) {
+    if (q.multi) h += `<div class="muted" style="margin:4px 0 8px">정답이 ${String(k.answer || '').split(/[,，]/).length}개예요. 모두 골라요</div>`;
+    h += '<div class="choices">' + Array.from({ length: q.n }, (_, j) => `<button class="ch big ${sel(j + 1)}" data-act="pcPick" data-v="${j + 1}"><b>${CIRC9[j]}</b>${q.choices[j] ? `<span>${esc(q.choices[j])}</span>` : ''}</button>`).join('') + '</div>';
+  } else h += `<textarea id="ans" class="bigin" rows="3" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="정답을 입력하세요"></textarea>`;
+  return h + `<button class="btn primary big" id="s-submit" data-act="pcSubmit">확인</button></div>`;
+}
+function pcFeedbackHTML() {
+  const f = S.pc.fb, i = f.i, q = S.qs[i], k = S.rk[i], N = S.qs.length;
+  let h = `<div class="card">${pcHead(i)}`;
+  h += f.ok ? `<div class="res ok">⭕ 정답이에요! +${f.pts}점${S.meta.combo && f.cb >= 2 ? `<div class="combo">🔥 ${f.cb}연속 정답! 콤보 보너스</div>` : ''}</div>` : '<div class="res bad">❌ 아쉬워요</div>';
+  h += `<div class="qtext" style="font-size:18px">${esc(q.text)}</div><div class="kv">내 답: <b>${esc(dispValue(q, f.val))}</b></div>`;
+  if (k.answer) h += `<div class="kv">정답: <b>${esc(dispAnswer(k))}</b></div>`;
+  if (k.explanation) h += `<div class="kv muted">${esc(k.explanation)}</div>`;
+  return h + `<button class="btn primary big" data-act="pcNext">${i + 1 < N ? '다음 문제 ▶' : '결과 보기 ▶'}</button></div>`;
+}
+function pcResultHTML(cut) {
+  const me = S.players[S.pid] || {}, N = S.qs.length, m = S.meta, mine = pcMine(), done = doneCount(me);
+  let h = `<div class="card center">${ic('trophy')}<h2>${cut ? '과제가 마감됐어요' : '과제 끝!'}</h2><div id="s-final" class="kv"></div>${cut ? `<p class="muted" style="margin:4px 0 0">${done}문제까지 풀었어요</p>` : ''}</div>`;
+  h += '<div class="card"><h3>문제별 결과</h3>' + S.qs.map((q, i) => {
+    const o = findI(me.oks, i), ok = o ? +o[1] : -1, v = mine[i];
+    return `<div class="pcrev ${ok === 1 ? 'o' : ok === 0 ? 'x' : 'n'}"><b>${i + 1}</b><span class="pcq">${esc(q.text)}</span><span class="pcm">${ok === 1 ? '⭕' : ok === 0 ? '❌' : '—'}</span>${ok === 0 ? `<div class="pcd">${v ? `내 답 ${esc(dispValue(q, v))} → ` : ''}정답 <b>${esc(dispAnswer(S.rk[i]))}</b></div>` : ''}</div>`;
+  }).join('') + '</div>';
+  return h + `<div class="card"><h3>${m.showRank ? '순위' : '내 기록'}</h3><div id="s-board"></div></div>`;
+}
+async function pcLoadMine() {   // 내가 쓴 답은 이 기기에 저장해 두지만, 다른 기기에서 열었다면 한 번만 서버에서 가져와요
+  const p = S.pc; if (p.loading || p.loaded) return; p.loading = true;
+  const me = S.players[S.pid] || {}, mine = pcMine(), miss = [];
+  S.qs.forEach((_, i) => { if (findI(me.oks, i) && mine[i] === undefined) miss.push(i); });
+  try { await Promise.all(miss.map(async i => { const v = (await db.ref(`quizboard/${S.code}/answers/${i}/${S.pid}`).once('value')).val(); mine[i] = v && v.value !== undefined ? String(v.value) : ''; })); } catch (e) { }
+  if (!S || S.pc !== p) return;
+  p.loading = false; p.loaded = true; p.nMine = Object.keys(mine).length;
+  if (miss.length) { LS.set(pcKey(), mine); S.pageKey = ''; renderAll(); }
+}
+async function pcSubmit() {
+  if (!S || S.fake || !S.pc || S.pc.fb || !S.meta || !S.meta.paced) return;
+  const st = S.state; if (!st || st.phase === 'finished') return toast('선생님이 과제를 마감했어요');
+  if (!S.rk) return toast('채점 준비 중이에요. 잠시 뒤에 다시 눌러 주세요');
+  const i = pcCur(), N = S.qs.length; if (i >= N) return;
+  const q = S.qs[i], k = S.rk[i]; if (!k) return toast('채점 준비 중이에요. 잠시 뒤에 다시 눌러 주세요');
+  const choice = q.ox || q.n >= 2, val = choice ? String(S.pick || '') : (S.draft || '').trim();
+  if (!val) return toast(choice ? '보기를 먼저 골라요' : '답을 먼저 입력해요');
+  if (q.multi && val.split(',').length < 2) return toast('정답이 여러 개예요. 보기를 더 골라 보세요');
+  const me = S.players[S.pid] || {}, ok = !!k.answer && grade(k, val), cb = ok ? streakOf(me, i) + 1 : 0;
+  let pts = ok ? k.points : 0; if (ok && S.meta.combo && cb >= 2) pts += Math.round(k.points * Math.min(0.5, 0.1 * (cb - 1)));
+  const base = `players/${S.pid}`;
+  const u = { [`answers/${i}/${S.pid}`]: { value: val, t: TS }, [`${base}/oks/${i}`]: ok ? 1 : 0, [`${base}/scores/${i}`]: pts, [`${base}/cb/${i}`]: cb, [`${base}/score`]: totalExcept(me, i) + pts };
+  pcMine()[i] = val; LS.set(pcKey(), pcMine());
+  S.pc.fb = { i, ok, pts, cb, val }; S.pick = null; S.draft = ''; S.pageKey = ''; renderAll();   // 바로 결과를 보여주고, 서버에는 뒤에서 올려요
+  if (ok) chime(); else beep(330, .25, .15);
+  try { await db.ref(`quizboard/${S.code}`).update(u); }
+  catch (e) { if (S && S.pc && S.pc.fb && S.pc.fb.i === i) { S.pc.fb = null; S.pick = val; S.draft = choice ? '' : val; S.pageKey = ''; renderAll(); } toast('제출하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'); }
+}
+
 /* ======================= 교사 ======================= */
 function teacherEnter() {
   const p = prompt('선생님 전용 관리자 암호를 입력하세요.');
@@ -1164,12 +1260,14 @@ function renderTHome() {
     <div class="hero">${LOGO}<h1>선생님 화면</h1><p>문제를 내고, 진행하고, 기록을 모아 봐요</p></div>
     <button class="btn primary big hnew" data-act="newRoom">${ic('plus')} 새 퀴즈 만들기</button>
     <div class="hgrid"><button class="htile" data-act="shLib">${ic('file')}평가지 보관함</button><button class="htile" data-act="shotNew">${ic('camera')}외부 결과 받기</button><button class="htile" data-act="openRecords">${ic('folder')}지난 기록</button><button class="htile" data-act="dlTemplate">${ic('sheet')}엑셀 문제 양식</button></div>
-    <div class="card"><h3>내 퀴즈방</h3>${rooms.length ? rooms.map(r => `<div class="rm"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span> 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}</div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="delLocal" data-code="${esc(r.code)}" title="목록에서 삭제">삭제</button></div>`).join('') : '<div class="muted">아직 만든 퀴즈방이 없어요.</div>'}</div>
+    <div class="card"><h3>내 퀴즈방</h3>${rooms.length ? rooms.map(r => `<div class="rm"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span>${r.hw ? ' <span class="badge">과제</span>' : ''} 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}</div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="delLocal" data-code="${esc(r.code)}" title="목록에서 삭제">삭제</button></div>`).join('') : '<div class="muted">아직 만든 퀴즈방이 없어요.</div>'}</div>
     <div class="card"><div class="row"><input type="text" id="open-code" inputmode="numeric" maxlength="6" placeholder="방 코드" class="grow"><button class="btn" data-act="openByCode">코드로 열기</button></div></div>
     <div class="foot"><a href="#" data-act="leave">← 학생 화면으로</a></div></div>`;
 }
-const defaultsE = () => ({ code: null, title: '', mode: 'web', input: 'text', grading: 'auto', timeLimit: 0, points: 10, speed: false, combo: false, fun: true, lenient: true, change: true, auto: true, qView: 'all', showRank: true, nSelf: 10, createdAt: 0, rows: [] });
+const defaultsE = () => ({ code: null, title: '', mode: 'web', pace: 'sync', input: 'text', grading: 'auto', timeLimit: 0, points: 10, speed: false, combo: false, fun: true, lenient: true, change: true, auto: true, qView: 'all', showRank: true, nSelf: 10, createdAt: 0, rows: [] });
 function fixE() {
+  if (E.mode !== 'web') E.pace = 'sync';   // 과제(각자 속도)는 문제가 학생 화면에 나오는 ① 웹앱 문제에서만
+  if (E.pace === 'hw') { E.input = 'text'; E.grading = 'auto'; }
   if (E.mode === 'self') { E.grading = 'self'; if (!['none', 'text', 'draw'].includes(E.input)) E.input = 'none'; }
   else { if (E.input === 'none') E.input = 'text'; if (E.grading === 'self') E.grading = 'auto'; if (E.input === 'draw') E.grading = 'teacher'; }
 }
@@ -1212,8 +1310,8 @@ const rerender = () => E && E.sheet ? renderSheetEdit() : renderSetup();
 function renderSetup() {
   detach(); view = 'tSetup'; fixE();
   const rad = (f, val, title, desc) => `<label class="mcard ${E[f] === val ? 'on' : ''}"><input type="radio" name="${f}" data-scope="set" data-f="${f}" value="${val}" ${E[f] === val ? 'checked' : ''}><div><b>${title}</b><span>${desc}</span></div></label>`;
-  const self = E.mode === 'self';
-  const inputSec = self
+  const self = E.mode === 'self', hw = E.pace === 'hw';
+  const inputSec = hw ? '<div class="note">과제는 <b>글씨 입력(객관식은 번호 선택) · 자동 채점</b>으로 진행돼요. 한 문제를 풀면 바로 ⭕/❌와 정답·해설이 보이고, 다 풀면 결과가 나와요.</div>' : self
     ? `<div class="opts">${rad('input', 'none', '입력 없음', '⭕/❌만 체크')}${rad('input', 'text', '글씨', '큰 글씨로 입력')}${rad('input', 'draw', '그리기', '손글씨·그림')}</div>`
     : `<div class="opts">${rad('input', 'text', '글씨', '타이핑·객관식 번호 선택')}${rad('input', 'draw', '그리기', '손글씨·그림')}</div>` +
       (E.input === 'draw' ? '<div class="note">그리기는 선생님이 직접 채점해요</div>' :
@@ -1225,18 +1323,18 @@ function renderSetup() {
     ${rad('mode', 'web', '① 웹앱 문제', '문제·정답을 웹앱에')}
     ${rad('mode', 'ppt', '② PPT 문제', '답만 웹앱에 입력')}
     ${rad('mode', 'self', '③ 각자 채점', '학생이 스스로 ⭕/❌')}
-  </div>${E.mode === 'web' ? `<label>문제는 어디에 보일까요?</label><div class="opts">${rad('qView', 'all', '학생 화면에도', '문제와 보기가 각자 화면에 보여요')}${rad('qView', 'teacher', '문제만 앞 화면(교사)에', '학생은 보기만 보고 골라요')}</div>` : ''}</div>
+  </div>${E.mode === 'web' ? `<label>진행 속도</label><div class="opts">${rad('pace', 'sync', '선생님이 한 문제씩', '모두 같이 시작하고 같이 넘어가요')}${rad('pace', 'hw', '과제로 내기', '각자 자기 속도로 풀어요 · 동시에 시작하지 않아요')}</div>` : ''}${E.mode === 'web' && !hw ? `<label>문제는 어디에 보일까요?</label><div class="opts">${rad('qView', 'all', '학생 화면에도', '문제와 보기가 각자 화면에 보여요')}${rad('qView', 'teacher', '문제만 앞 화면(교사)에', '학생은 보기만 보고 골라요')}</div>` : ''}</div>
   <div class="card"><h3>③ 답 입력 · 채점</h3>${inputSec}</div>
   <div class="card"><h3>④ 규칙</h3>
-    <div class="opts"><div><label>제한시간(초, 0=없음)</label><input type="number" min="0" data-scope="set" data-f="timeLimit" value="${esc(E.timeLimit)}"></div>
+    <div class="opts">${hw ? '' : `<div><label>제한시간(초, 0=없음)</label><input type="number" min="0" data-scope="set" data-f="timeLimit" value="${esc(E.timeLimit)}"></div>`}
     <div><label>기본 배점</label><input type="number" min="1" data-scope="set" data-f="points" value="${esc(E.points)}"></div></div>
     <label class="chk"><input type="checkbox" data-scope="set" data-f="showRank" ${E.showRank ? 'checked' : ''}> 점수·순위 보이기 ${self ? '(끄면 정답 수만 보여요)' : ''}</label>
-    ${self ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="speed" ${E.speed ? 'checked' : ''}> 빨리 맞히면 보너스 (제한시간 필요)</label>
+    ${self ? '' : `${hw ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="speed" ${E.speed ? 'checked' : ''}> 빨리 맞히면 보너스 (제한시간 필요)</label>`}
     <label class="chk"><input type="checkbox" data-scope="set" data-f="combo" ${E.combo ? 'checked' : ''}> 🔥 연속으로 맞히면 콤보 보너스 (2연속 +10%, 3연속 +20% … 최대 +50%)</label>
-    <label class="chk"><input type="checkbox" data-scope="set" data-f="fun" ${E.fun !== false ? 'checked' : ''}> 🎉 문제가 끝날 때 "이번 문제 하이라이트" 보여주기 (가장 빠른 사람·1등·콤보왕 등 중 랜덤)</label>`}
+    ${hw ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="fun" ${E.fun !== false ? 'checked' : ''}> 🎉 문제가 끝날 때 "이번 문제 하이라이트" 보여주기 (가장 빠른 사람·1등·콤보왕 등 중 랜덤)</label>`}`}
     ${self || E.input === 'draw' ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="lenient" ${E.lenient ? 'checked' : ''}> 답을 너그럽게 채점 (띄어쓰기·"~입니다/~이다" 무시)</label>`}
-    <label class="chk"><input type="checkbox" data-scope="set" data-f="change" ${E.change ? 'checked' : ''}> 제출 후 답 바꾸기 허용</label>
-    <label class="chk"><input type="checkbox" data-scope="set" data-f="auto" ${E.auto ? 'checked' : ''}> 시간이 끝나면 자동으로 넘어가기</label>
+    ${hw ? '' : `<label class="chk"><input type="checkbox" data-scope="set" data-f="change" ${E.change ? 'checked' : ''}> 제출 후 답 바꾸기 허용</label>
+    <label class="chk"><input type="checkbox" data-scope="set" data-f="auto" ${E.auto ? 'checked' : ''}> 시간이 끝나면 자동으로 넘어가기</label>`}
   </div>
   <div class="card"><h3>⑤ ${self ? '문제 수' : '문제 · 정답'}</h3>
   ${self ? `<label style="margin-top:0">문제 수</label><input type="number" min="1" max="100" data-scope="set" data-f="nSelf" value="${esc(E.nSelf)}" style="max-width:160px">` : `
@@ -1263,7 +1361,7 @@ function onField(e) {
   if (el.dataset.scope !== 'set') return;
   if (el.type === 'radio' && !el.checked) return;
   E[f] = v;
-  if (['mode', 'input', 'grading', 'qView'].includes(f)) {
+  if (['mode', 'input', 'grading', 'qView', 'pace'].includes(f)) {
     if (f === 'mode') { E.showRank = v !== 'self'; E.input = v === 'self' ? 'none' : (E.input === 'none' ? 'text' : E.input); }   // 각자 채점은 입력 없음이 기본
     fixE(); renderSetup();
   }
@@ -1305,9 +1403,10 @@ async function readFiles(files) {
   const nu = new Set(all.map(r => r.unit)).size;
   toast(`엑셀 ${fs.length}개 → ${nu}단원 ${all.length}문제를 불러왔어요` + (E.sheet && !byIdx ? ' (평가지 PDF 수와 엑셀 수가 달라 쪽 번호를 추정했어요. 문항 위치를 확인해 주세요)' : ''));
 }
+const pubQ = (q, meta) => { const info = qInfo(q), web = meta.mode === 'web', hideQ = meta.qView === 'teacher'; return Object.assign({ n: meta.input === 'text' ? info.n : 0, ox: q.type === 'ox', text: web && !hideQ ? q.text : '', choices: q.choices, image: web && !hideQ ? q.image : '' }, meta.paced && q.type === 'mc' && isMultiAns(q.answer) ? { multi: true } : {}); };   // 학생 기기로 보내는 문제 (정답은 빼고)
 async function saveRoom() {
   const err = $('#setup-err'); err.textContent = ''; fixE();
-  const self = E.mode === 'self';
+  const self = E.mode === 'self', hw = E.mode === 'web' && E.pace === 'hw';
   let rows = E.rows;
   if (self) { const n = Math.min(100, Math.max(1, parseInt(E.nSelf) || 0)); if (!parseInt(E.nSelf)) return err.textContent = '문제 수를 입력해 주세요.'; rows = Array.from({ length: n }, emptyRow); }
   if (!rows.length) return err.textContent = '문제를 한 개 이상 입력해 주세요.';
@@ -1316,19 +1415,26 @@ async function saveRoom() {
   const defPts = Math.max(1, parseFloat(E.points) || 10);
   const qs = rowsToQs(rows, defPts);
   E.createdAt = E.createdAt || Date.now();
-  const meta = { title: (E.title || '').trim() || '퀴즈', mode: E.mode, input: E.input, grading: E.grading, showRank: !!E.showRank, timeLimit: Math.max(0, parseInt(E.timeLimit) || 0), points: defPts, speed: !self && !!E.speed, combo: !self && !!E.combo, fun: !self && E.fun !== false, lenient: E.lenient !== false, change: !!E.change, auto: !!E.auto, qView: E.mode === 'web' && E.qView === 'teacher' ? 'teacher' : 'all', total: qs.length, createdAt: E.createdAt };
+  const meta = Object.assign({ title: (E.title || '').trim() || '퀴즈', mode: E.mode, input: E.input, grading: E.grading, showRank: !!E.showRank, timeLimit: hw ? 0 : Math.max(0, parseInt(E.timeLimit) || 0), points: defPts, speed: !self && !hw && !!E.speed, combo: !self && !!E.combo, fun: !self && !hw && E.fun !== false, lenient: E.lenient !== false, change: !!E.change, auto: !!E.auto, qView: E.mode === 'web' && !hw && E.qView === 'teacher' ? 'teacher' : 'all', total: qs.length, createdAt: E.createdAt }, hw ? { paced: true } : {});
   try {
     let code = E.code; const isNew = !code;
     if (isNew) {
       for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
       if (!code) return err.textContent = '방 코드를 만들지 못했어요. 다시 시도해 주세요.';
     }
-    const pub = qs.map(q => { const info = qInfo(q), web = meta.mode === 'web', hideQ = meta.qView === 'teacher'; return { n: meta.input === 'text' ? info.n : 0, ox: q.type === 'ox', text: web && !hideQ ? q.text : '', choices: q.choices, image: web && !hideQ ? q.image : '' }; });
+    const pub = qs.map(q => pubQ(q, meta));
     const updates = { [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pub };
-    if (isNew) updates[`quizboard/${code}/state`] = { q: -1, phase: 'idle' };
+    // 과제(각자 속도)는 학생 기기에서 바로 채점하니까 정답·해설을 함께 올려 둬요
+    updates[`quizboard/${code}/retryKey`] = hw ? qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points, e: q.explanation || '' })) : null;
+    if (isNew) updates[`quizboard/${code}/state`] = hw ? { q: -1, phase: 'open' } : { q: -1, phase: 'idle' };
+    else if (!!(await db.ref(`quizboard/${code}/meta/paced`).once('value')).val() !== hw) {   // 진행 방식(과제 ↔ 한 문제씩)을 바꾸면 처음 상태로 돌려요
+      if (!confirm('진행 방식을 바꾸면 지금까지의 점수와 제출 기록이 지워져요.\n계속할까요?')) return;
+      Object.assign(updates, { [`quizboard/${code}/state`]: hw ? { q: -1, phase: 'open' } : { q: -1, phase: 'idle' }, [`quizboard/${code}/answers`]: null, [`quizboard/${code}/draft`]: null, [`quizboard/${code}/marks`]: null, [`quizboard/${code}/reveal`]: null });
+      entriesOf((await db.ref(`quizboard/${code}/players`).once('value')).val()).forEach(([id]) => { const b = `quizboard/${code}/players/${id}`; updates[`${b}/scores`] = null; updates[`${b}/oks`] = null; updates[`${b}/cb`] = null; updates[`${b}/score`] = 0; });
+    }
     await db.ref().update(updates);
-    LS.set('qb_room:' + code, { title: meta.title, mode: E.mode, input: E.input, grading: E.grading, timeLimit: meta.timeLimit, points: defPts, speed: E.speed, combo: E.combo, fun: E.fun, lenient: E.lenient !== false, change: E.change, auto: E.auto, qView: E.qView, showRank: E.showRank, nSelf: E.nSelf, createdAt: E.createdAt, rows: self ? [] : E.rows });
-    const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: E.createdAt, mode: E.mode }); LS.set('qb_rooms', rooms);
+    LS.set('qb_room:' + code, { title: meta.title, mode: E.mode, pace: hw ? 'hw' : 'sync', input: E.input, grading: E.grading, timeLimit: meta.timeLimit, points: defPts, speed: E.speed, combo: E.combo, fun: E.fun, lenient: E.lenient !== false, change: E.change, auto: E.auto, qView: E.qView, showRank: E.showRank, nSelf: E.nSelf, createdAt: E.createdAt, rows: self ? [] : E.rows });
+    const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: E.createdAt, mode: E.mode, hw }); LS.set('qb_rooms', rooms);
     openRoom(code);
   } catch (e) { err.textContent = '저장에 실패했어요. Firebase 규칙(quizboard 경로)을 확인해 주세요.'; }
 }
@@ -1340,7 +1446,7 @@ async function openRoom(code) {
     if (!raw) { toast('이 방은 더 이상 없어요'); LS.set('qb_rooms', LS.get('qb_rooms', []).filter(r => r.code !== code)); return renderTHome(); }
     const meta = normMeta(raw);
     const known = LS.get('qb_rooms', []);
-    if (!known.find(r => r.code === code)) { known.unshift({ code, title: meta.title, at: meta.createdAt || Date.now(), mode: meta.mode }); LS.set('qb_rooms', known); }
+    if (!known.find(r => r.code === code)) { known.unshift({ code, title: meta.title, at: meta.createdAt || Date.now(), mode: meta.mode, hw: !!meta.paced }); LS.set('qb_rooms', known); }
     if (meta.mode === 'shot') {
       LENIENT = true;
       T = { code, meta, local: null, qs: [], players: {}, ans: {}, dr: {}, mk: {}, sans: {}, shots: {}, curQ: -2, qUn: [], state: null, overlay: null, showAns: false, peek: false, group: false, big: false, zoom: null, busy: false, groups: {} };
@@ -1357,13 +1463,17 @@ async function openRoom(code) {
     let rows = local && local.rows && local.rows.length ? local.rows : null;
     if (!rows) {
       rows = rowsFromPub(pub);
-      if (meta.grading === 'auto') {
-        E = Object.assign(defaultsE(), { code, title: meta.title, mode: meta.mode, input: meta.input, grading: meta.grading, timeLimit: meta.timeLimit, points: meta.points, speed: meta.speed, combo: meta.combo, fun: meta.fun, lenient: meta.lenient, change: meta.change, auto: meta.auto, qView: meta.qView, showRank: meta.showRank, nSelf: meta.total, createdAt: meta.createdAt || 0, rows });
+      if (meta.paced) {   // 과제방은 정답·해설이 서버(retryKey)에 있어서 다른 기기에서도 그대로 열려요
+        const rk = toArr((await db.ref(`quizboard/${code}/retryKey`).once('value')).val());
+        rows.forEach((r, i) => { const k = rk[i]; if (k) { r.answer = k.a || ''; r.points = k.p != null ? String(k.p) : ''; r.explanation = k.e || ''; } });
+      } else if (meta.grading === 'auto') {
+        E = Object.assign(defaultsE(), { pace: meta.paced ? 'hw' : 'sync', code, title: meta.title, mode: meta.mode, input: meta.input, grading: meta.grading, timeLimit: meta.timeLimit, points: meta.points, speed: meta.speed, combo: meta.combo, fun: meta.fun, lenient: meta.lenient, change: meta.change, auto: meta.auto, qView: meta.qView, showRank: meta.showRank, nSelf: meta.total, createdAt: meta.createdAt || 0, rows });
         toast('이 기기에는 정답이 없어요. 정답을 다시 입력(엑셀)해 주세요.'); return renderSetup();
       }
     }
     LENIENT = meta.lenient !== false;
     T = { code, meta, local, qs: rowsToQs(rows, meta.points), players: {}, ans: {}, dr: {}, mk: {}, curQ: -2, qUn: [], state: null, overlay: null, showAns: false, peek: false, group: false, big: false, zoom: null, busy: false, groups: {} };
+    if (meta.paced) return renderSelfLive();
     renderLive();
   } catch (e) { toast('방을 열지 못했어요'); }
 }
@@ -1389,7 +1499,7 @@ function renderLive() {
   app.innerHTML = `<div class="wrap wide">
   <div class="topbar"><div><div class="muted" style="font-size:12px">방 코드</div><div class="code">${esc(T.code)}</div></div>
     <div class="ttl">${esc(T.meta.title)} <span class="badge">${esc(MODE_LABEL[T.meta.mode])}</span> <span class="badge">${T.meta.input === 'draw' ? '그리기' : T.meta.input === 'none' ? '⭕/❌' : '글씨'}</span></div>
-    ${toolsBar({ snd: 1, board: 1, xlsx: 1, edit: 1 })}</div>
+    ${toolsBar({ snd: 1, board: 1, xlsx: 1, edit: 1, sv: 1 })}</div>
   <div class="card tq" id="tl-q" style="display:none"></div>
   <div class="live">
     <div class="live-l"><div id="tl-ctrl" class="card"></div>
@@ -1430,7 +1540,7 @@ function toolsBar(o) {   // 자주 쓰는 둘만 밖에, 나머지는 ⋯ 더보
     (o.xlsx ? '<button class="btn" data-act="exportRes">결과 엑셀</button>' : '') +
     '<button class="btn" data-act="openRecords">지난 기록</button>' +
     (o.edit ? '<button class="btn" data-act="editRoom">설정·문제 수정</button>' : '');
-  return `<div class="tools tbar"><button class="btn acc" data-act="showJoin">입장 안내</button>${o.board ? `<button class="btn acc" data-act="showBoard">${T.meta.showRank ? '순위 크게' : '현황 크게'}</button>` : ''}<details class="more"><summary class="btn">⋯ 더보기</summary><div class="menu">${more}</div></details><button class="btn ghost" data-act="tHome">나가기</button></div>`;
+  return `<div class="tools tbar"><button class="btn acc" data-act="showJoin">입장 안내</button>${o.sv ? '<button class="btn acc" data-act="liveStu">학생 화면 보기</button>' : ''}${o.board ? `<button class="btn acc" data-act="showBoard">${T.meta.showRank ? '순위 크게' : '현황 크게'}</button>` : ''}<details class="more"><summary class="btn">⋯ 더보기</summary><div class="menu">${more}</div></details><button class="btn ghost" data-act="tHome">나가기</button></div>`;
 }
 function timerInfo() {   // 교사 화면 시간 글자 + 색 (10초 이하 주황, 5초 이하 빨강)
   const st = T.state; if (!st || st.phase !== 'open') return ['', ''];
@@ -1568,18 +1678,20 @@ function drawLive2() {
   if (view !== 'tLive' || !T || !T.state) return;
   if (T.meta.mode === 'sheet') return drawSheetLive();
   if (T.meta.mode === 'shot') return drawShotLive();
+  if (T.meta.paced) return drawSelfLive();
   { const box = $('#tl-q'), h = tqHTML(); if (box) { box.style.display = h ? '' : 'none'; setHTML(box, h, h); } }
   { const h = ctrlHTML(); setHTML($('#tl-ctrl'), h, h); }   // 바뀐 부분만 다시 그려서 깜빡임·렉을 줄여요
   const list = listOf(T.players, T.meta.showRank);
   { const h = boardHTML(list, { kick: true, noRank: !T.meta.showRank }); setHTML($('#tl-board'), h, h); }
   { const h = ratesHTML(); setHTML($('#tl-rates'), h, h); }
   drawWall();
-  if (T.overlay === 'board' || T.overlay === 'zoom') drawOverlay();
+  if (T.overlay === 'board' || T.overlay === 'zoom' || T.overlay === 'stuview') drawOverlay();
   teacherTick();
 }
 function zoomList() { const ans = curAnswers(); return entriesOf(T.players).filter(([id]) => ans[id]).map(([id, p]) => ({ id, name: p.name || '?' })).sort(byName); }
 function drawOverlay() {
   const ov = $('#overlay'); if (!ov) return; const m = T.meta;
+  if (T.overlay === 'stuview') return stuViewDraw();
   if (T.overlay === 'board') ov.innerHTML = `<div class="overlay"><button class="btn close" data-act="closeOv">닫기 ✕</button><h2>${m.showRank ? '현재 순위' : '정답 현황'}</h2>${boardHTML(listOf(T.players, m.showRank), { limit: m.showRank ? 10 : undefined, noRank: !m.showRank })}</div>`;
   else if (T.overlay === 'join') {
     ov.innerHTML = `<div class="overlay"><button class="btn close" data-act="closeOv">닫기 ✕</button><h2>접속 방법</h2><div class="muted" style="font-size:20px">방 코드</div><div class="bigcode">${esc(T.code)}</div><div class="url">${esc(joinUrl())}</div><div id="qr"></div></div>`;
@@ -1627,6 +1739,7 @@ function soundTick(st, left) {
 function teacherTick() {
   if (!T || !T.state) return;
   if (T.meta.mode === 'shot') return;
+  if (T.overlay === 'stuview' && T.sv && T.sv.f && $('#sv-wrap')) { const keep = S; S = T.sv.f; try { studentTick(); } catch (e) { } finally { S = keep; } }   // 학생 화면 속 남은 시간
   if (T.meta.mode === 'sheet') return sheetTeacherTick();
   const st = T.state, tm = $('#t-timer'); if (!tm) return;
   soundTick(st, st.endsAt ? st.endsAt - now() : Infinity);
@@ -1634,6 +1747,78 @@ function teacherTick() {
   if (tm.textContent !== tt) tm.textContent = tt; if (tm.className !== cn) tm.className = cn;
   // 학생 기기가 시간 종료 순간에 자동 제출하는 답이 도착할 수 있도록 1.2초 뒤에 다음 단계로 넘어가요
   if (st.phase === 'open' && st.endsAt && st.endsAt - now() <= -1200 && T.meta.auto) guarded(stepForward);
+}
+
+/* ---------- 교사: 진행 중인 퀴즈에서 학생 화면 보기 ---------- */
+// 진짜 학생 화면을 만드는 코드를 그대로 쓰되, 교사 화면의 데이터로 채워서 읽기만 하는 화면으로 보여줘요 (눌러도 아무것도 저장되지 않아요)
+function stuViewSync(f, pid) {
+  const m = T.meta, st = T.state, p = pid ? T.players[pid] : null;
+  f.pid = p ? pid : ''; f.name = p ? p.name : ''; f.meta = m; f.state = st; f.players = T.players; f.reveal = T.rv || {};
+  f.qs = T.qs.map(q => stuQ(pubQ(q, m))); f.qsSig = hashStr(JSON.stringify(f.qs));
+  f.curKey = st && st.q >= 0 ? st.q + '@' + (st.startedAt || 0) : 'none';
+  const a = p && st && st.q >= 0 ? (T.ans || {})[pid] || null : null, q = st && st.q >= 0 ? f.qs[st.q] : null;
+  f.myAns = a; f.myMark = p ? (T.mk || {})[pid] || null : null; f.pick = null; f.draft = '';
+  if (a && a.value !== undefined && q) { if (q.n >= 2 || q.ox) f.pick = String(a.value); else f.draft = String(a.value); }
+  f.rk = m.paced ? T.qs.map(x => ({ type: x.type, answer: x.answer, choices: x.choices, nChoices: x.nChoices, points: x.points, explanation: x.explanation })) : null;
+}
+function stuViewDraw() {
+  const ov = $('#overlay'); if (!ov || !T) return;
+  const m = T.meta, list = entriesOf(T.players).map(([id, p]) => ({ id, name: p.name || '?' })).sort(byName);
+  if (!T.sv) T.sv = { pid: '', f: null, ok: '' };
+  const sv = T.sv;
+  if (sv.pid && !T.players[sv.pid]) sv.pid = '';
+  if (m.paced && !sv.pid && list.length) sv.pid = list[0].id;   // 과제는 학생마다 화면이 달라서 한 명을 골라야 해요
+  if (!$('#sv-wrap')) {
+    ov.innerHTML = `<div class="overlay"><button class="btn close" data-act="closeOv">닫기 ✕</button><h2>학생 화면 보기</h2><div class="muted" style="margin-bottom:8px">지금 학생들이 보고 있는 화면이에요. 여기서는 눌러도 저장되지 않아요.</div><div class="row" style="justify-content:center"><label for="sv-sel" style="margin:0">보는 학생</label><select id="sv-sel" style="width:auto;max-width:240px"></select></div><div class="svframe"><div class="wrap student" id="sv-wrap"><div class="shead"><b id="s-title"></b><span class="chip" id="s-chip"></span></div><div id="s-body"></div></div></div></div>`;
+    sv.f = null; sv.ok = '';
+  }
+  const ok = JSON.stringify([list, sv.pid, !!m.paced]);
+  if (sv.ok !== ok) {
+    sv.ok = ok; const sel = $('#sv-sel');
+    sel.innerHTML = (m.paced ? '' : `<option value="" ${sv.pid ? '' : 'selected'}>${list.length ? '(아직 답을 안 낸 학생)' : '(학생 없음 · 기본 화면)'}</option>`) + list.map(p => `<option value="${esc(p.id)}" ${p.id === sv.pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  }
+  const tt = $('#s-title'); if (tt) tt.textContent = m.title || '퀴즈';
+  const body = $('#s-body');
+  if (m.paced && !sv.pid) { sv.f = null; setHTML(body, 'none', '<div class="card center"><h2>아직 입장한 학생이 없어요</h2><p class="muted">학생이 들어오면 그 학생이 보는 화면을 볼 수 있어요</p></div>'); return; }
+  if (!sv.f || sv.f.pid !== sv.pid) { sv.f = { fake: true, code: T.code, pid: sv.pid, name: '', meta: m, qs: [], state: null, players: {}, reveal: {}, myAns: null, myMark: null, pick: null, draft: '', curKey: 'none', qUnsubs: [], strokes: [], editing: false, cardOpen: false, pageKey: '', cardKey: 'off', autoDone: {}, k: 1, dims: LDIM, sending: false, rk: null, pc: { fb: null, mine: {}, loaded: true, loading: false, nMine: 0 } }; body._k = null; }
+  stuViewSync(sv.f, sv.pid);
+  const keep = S; S = sv.f;
+  try { renderPage(); refreshDyn(); } catch (e) { softFail(e); } finally { S = keep; }
+}
+
+/* ---------- 교사: 과제(각자 속도) 현황 ---------- */
+function renderSelfLive() {
+  detach(); view = 'tLive';
+  app.innerHTML = `<div class="wrap wide">
+  <div class="topbar"><div><div class="muted" style="font-size:12px">방 코드</div><div class="code">${esc(T.code)}</div></div>
+    <div class="ttl">${esc(T.meta.title)} <span class="badge">과제 · ${T.qs.length}문항</span> <span class="badge">각자 속도</span></div>
+    ${toolsBar({ board: 1, xlsx: 1, edit: 1, sv: 1 })}</div>
+  <div class="live"><div class="live-l"><div id="tl-ctrl" class="card"></div></div>
+    <div class="live-r"><div class="card"><h3 id="tl-h">학생</h3><div id="tl-board"></div></div></div></div>
+  <div class="card"><h3>문항별 정답률</h3><div id="tl-rates"></div></div>
+  <div class="card"><div class="row"><button class="btn sm" data-act="cleanOff">접속 끊긴 명단 정리</button><button class="btn sm danger" data-act="resetAll">점수 초기화</button><button class="btn sm danger" data-act="delRoom">방 삭제</button></div></div>
+  <div id="overlay"></div></div>`;
+  T.curQ = -2;
+  const R = p => db.ref(`quizboard/${T.code}/${p}`);
+  listen(R('state'), v => { if (!T) return; T.state = v || { q: -1, phase: 'open' }; updateLive(); });
+  listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
+  tick = setInterval(teacherTick, 250);
+}
+function drawSelfLive() {
+  const st = T.state, N = T.qs.length, fin = st.phase === 'finished';
+  const list = fin ? listOf(T.players, true) : listOf(T.players, false), P = list.length;
+  const doneOf = p => doneCount(T.players[p.id]), allDone = p => N > 0 && doneOf(p) >= N, nDone = list.filter(allDone).length;
+  let c;
+  if (!fin) c = phzHTML('open', ic('file'), `${N}문항`, '과제 진행 중') +
+    (P ? cntHTML(nDone, P, '다 풀었어요') + whoHTML(list.filter(p => !allDone(p)).map(p => p.name)) : `<p class="muted" style="margin:6px 0 12px">학생이 입장하면 바로 풀 수 있어요. 방 코드 <b>${esc(T.code)}</b></p>`) +
+    '<p class="muted" style="margin:0 0 10px">각자 자기 속도로 풀어요. 한 문제씩 풀 때마다 점수가 바로 반영돼요.</p><button class="btn primary big" data-act="pcClose">마감 · 기록 저장</button><button class="btn big" data-act="shResave">지금까지 결과 기록에 저장</button>';
+  else c = `<div class="center">${ic('trophy')}<h2>과제를 마감했어요</h2><p class="muted">결과가 기록으로 저장됐어요. 학생은 더 이상 풀 수 없어요.</p></div><button class="btn primary big" data-act="viewThisRecord">학생별 결과 자세히 보기</button><button class="btn big" data-act="shResave">기록 다시 저장</button><button class="btn big" data-act="pcReopen">다시 열기 (학생이 이어서 풀어요)</button><button class="btn big danger" data-act="delRoom">방 닫고 정리 (기록은 남아요)</button>`;
+  setHTML($('#tl-ctrl'), c, c);
+  const b = fin ? boardHTML(list, { kick: true }) : list.length ? `<div class="pcl">${list.map(p => { const d = doneOf(p); return `<div class="pcr ${allDone(p) ? 'o' : ''}"><span class="nm">${esc(p.name)}${p.on === false ? ' 🔌' : ''}</span><span class="pcb"><i style="width:${N ? Math.round(Math.min(d, N) / N * 100) : 0}%"></i></span><b>${d}/${N}</b><span class="muted">정답 ${p.ok} · ${p.score}점</span><button class="x" data-act="kickSh" data-id="${esc(p.id)}" title="이 학생 지우기">✕</button></div>`; }).join('')}</div>` : '<div class="muted center">아직 참가자가 없어요</div>';
+  setHTML($('#tl-board'), b, b);
+  { const h = ratesHTML(); setHTML($('#tl-rates'), h, h); }
+  const hh = $('#tl-h'); if (hh) hh.textContent = fin ? '결과 순위' : `학생 (${P}명)`;
+  if (T.overlay === 'stuview') drawOverlay();
 }
 
 /* ---------- 교사: 동작 ---------- */
@@ -1995,12 +2180,16 @@ const A = {
   saveRoom() { saveRoom(); },
   cancelSetup() { E.code ? openRoom(E.code) : renderTHome(); },
   showJoin() { T.overlay = 'join'; drawOverlay(); },
+  liveStu() {
+    if (T.meta.mode === 'sheet') return pvSheetLib(T.meta.sheetId);   // 평가지는 학생이 보는 평가지·답칸 화면
+    T.sv = null; T.overlay = 'stuview'; drawOverlay();
+  },
   showBoard() { T.overlay = 'board'; drawOverlay(); },
   closeOv() { T.overlay = null; drawOverlay(); },
   exportRes() { exportRes(); },
   editRoom() {
     const l = T.local || {}, m = T.meta;
-    E = Object.assign(defaultsE(), { code: T.code, title: m.title, mode: m.mode, input: m.input, grading: m.grading, timeLimit: m.timeLimit, points: m.points, speed: m.speed, combo: m.combo, fun: m.fun, change: m.change, auto: m.auto, qView: m.qView, showRank: m.showRank, nSelf: m.total, createdAt: m.createdAt || 0, rows: m.mode === 'self' ? [] : JSON.parse(JSON.stringify(l.rows && l.rows.length ? l.rows : T.qs.map(q => ({ text: q.text, choicesStr: q.choices.join(' | '), nChoices: q.nChoices || '', answer: q.answer, points: '', explanation: q.explanation, image: q.image })))) });
+    E = Object.assign(defaultsE(), { pace: m.paced ? 'hw' : 'sync', code: T.code, title: m.title, mode: m.mode, input: m.input, grading: m.grading, timeLimit: m.timeLimit, points: m.points, speed: m.speed, combo: m.combo, fun: m.fun, change: m.change, auto: m.auto, qView: m.qView, showRank: m.showRank, nSelf: m.total, createdAt: m.createdAt || 0, rows: m.mode === 'self' ? [] : JSON.parse(JSON.stringify(l.rows && l.rows.length ? l.rows : T.qs.map(q => ({ text: q.text, choicesStr: q.choices.join(' | '), nChoices: q.nChoices || '', answer: q.answer, points: '', explanation: q.explanation, image: q.image })))) });
     renderSetup();
   },
   toggleAns() { T.showAns = !T.showAns; drawLive(); },
@@ -2015,7 +2204,7 @@ const A = {
   },
   async resetAll() {
     if (!confirm('모든 점수와 제출 기록을 지우고 처음 상태로 돌려요. 계속할까요?')) return;
-    const u = { answers: null, draft: null, marks: null, reveal: null, state: { q: -1, phase: 'idle' } };
+    const u = { answers: null, draft: null, marks: null, reveal: null, state: { q: -1, phase: T.meta.paced ? 'open' : 'idle' } };
     entriesOf(await freshPlayers()).forEach(([id]) => { u[`players/${id}/scores`] = null; u[`players/${id}/oks`] = null; u[`players/${id}/score`] = 0; });
     await baseRef().update(u); toast('초기화했어요');
   },
@@ -2177,7 +2366,7 @@ const A = {
   kickSh(el) {   // 평가지 방: 유령·중복 접속 학생을 지워요 (그 학생의 제출·점수도 함께)
     const id = el.dataset.id, p = T.players[id]; if (!p) return;
     if (!confirm(`'${p.name}' 학생을 지울까요?\n이 학생이 낸 답과 점수도 함께 사라져요. (같은 이름으로 다시 입장은 가능해요)`)) return;
-    guarded(async () => { await baseRef().update({ [`players/${id}`]: null, [`sheetAns/${id}`]: null, [`shots/${id}`]: null }); toast(`${p.name} 학생을 지웠어요`); });
+    guarded(async () => { const u = { [`players/${id}`]: null, [`sheetAns/${id}`]: null, [`shots/${id}`]: null }; if (T.meta.paced) T.qs.forEach((_, i) => { u[`answers/${i}/${id}`] = null; }); await baseRef().update(u); toast(`${p.name} 학생을 지웠어요`); });
   },
   kick(el) { if (confirm('이 참가자를 내보낼까요?')) db.ref(`quizboard/${T.code}/players/${el.dataset.id}`).remove().catch(netFail); },
   mark(el) {
@@ -2197,6 +2386,19 @@ const A = {
   zoom(el) { T.zoom = el.dataset.pid; T.overlay = 'zoom'; drawOverlay(); },
   zoomNav(el) { const L = zoomList(); if (!L.length) return; let i = L.findIndex(p => p.id === T.zoom); i = (i + (+el.dataset.d) + L.length) % L.length; T.zoom = L[i].id; drawOverlay(); },
   /* 학생 */
+  pcPick(el) {
+    const q = S.qs[pcCur()]; if (!q) return; const v = String(el.dataset.v);
+    if (q.multi) { const set = new Set(String(S.pick || '').split(',').filter(Boolean)); if (set.has(v)) set.delete(v); else set.add(v); S.pick = [...set].sort((a, b) => a - b).join(','); el.classList.toggle('sel'); }
+    else { S.pick = v; document.querySelectorAll('.ch').forEach(b => b.classList.toggle('sel', b === el)); }
+  },
+  pcSubmit() { pcSubmit(); },
+  pcNext() { if (!S || !S.pc) return; S.pc.fb = null; S.pick = null; S.draft = ''; S.pageKey = ''; renderAll(); },
+  pcClose() {
+    const N = T.qs.length, list = listOf(T.players, false), d = list.filter(p => doneCount(T.players[p.id]) >= N).length;
+    if (!confirm(`${list.length}명 중 ${d}명이 다 풀었어요.\n마감하고 기록을 저장할까요?\n(아직 풀고 있는 학생은 더 이상 풀 수 없어요)`)) return;
+    guarded(async () => { await baseRef().child('state').set({ q: -1, phase: 'finished' }); await saveRecord(); });
+  },
+  pcReopen() { guarded(async () => { await baseRef().child('state').set({ q: -1, phase: 'open' }); toast('다시 열었어요. 학생들이 이어서 풀 수 있어요'); }); },
   pick(el) { S.pick = el.dataset.v; saveLoc(); document.querySelectorAll('.ch').forEach(b => b.classList.toggle('sel', b === el)); },
   submit() { submitCurrent(false); },
   ready() { submitCurrent(false); },
@@ -2245,6 +2447,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'ans' && S) { S.draft = e.target.value; fitInput(e.target); saveLoc(); markWriting(); } else onField(e);
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'sv-sel' && T && T.sv) { T.sv.pid = e.target.value; T.sv.f = null; stuViewDraw(); return; }
   if (e.target.id === 'rec-date') { renderRecords(e.target.value); return; }
   if (e.target.id === 'rec-sort' && RL) { RL.sort = e.target.value; drawRecList(); return; }
   if (e.target.id === 'stu-sort' && STU) { STU.sort = e.target.value; drawStudents(); return; }
@@ -2255,7 +2458,7 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && view === 'sheetEdit' && E && E.placing != null) { E.placing = null; bxUpdateUI(); return; }
   if (e.key !== 'Enter') return;
-  if (e.target.id === 'ans') { if (!e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitCurrent(false); } }
+  if (e.target.id === 'ans') { if (!e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (S && S.meta && S.meta.paced) pcSubmit(); else submitCurrent(false); } }
   else if (e.target.id === 'j-name' || e.target.id === 'j-code') A.join();
 });
 window.addEventListener('resize', () => {
@@ -2383,7 +2586,7 @@ function pvQuiz() {
     let body;
     if (q.type === 'essay') body = `<textarea class="sh-in" data-i="${i}" rows="3" style="width:100%;box-sizing:border-box;font-size:18px;padding:10px;border-radius:12px;border:2px solid var(--line)" placeholder="서술형은 선생님이 채점해요"></textarea>`;
     else if (q.type === 'ox') body = `<div class="pvch" data-i="${i}"><button data-act="pvPick" data-i="${i}" data-v="1">O</button><button data-act="pvPick" data-i="${i}" data-v="2">X</button></div>`;
-    else if (info.kind === 'choice') body = `<div class="pvch" data-i="${i}">${Array.from({ length: info.n }, (_, j) => `<button data-act="pvPick" data-i="${i}" data-v="${j + 1}">${esc(web && q.choices[j] ? q.choices[j] : CIRC9[j])}</button>`).join('')}</div>`;
+    else if (info.kind === 'choice') body = `<div class="pvch" data-i="${i}">${Array.from({ length: info.n }, (_, j) => `<button data-act="pvPick" data-i="${i}" data-v="${j + 1}">${esc(q.choices[j] ? CIRC9[j] + ' ' + q.choices[j] : CIRC9[j])}</button>`).join('')}</div>`;
     else body = `<input type="text" data-i="${i}" autocomplete="off" placeholder="정답 입력">`;
     return `<div class="pvq"><div class="pn">${i + 1}번 ${key}</div>${q.text ? `<div class="pt ${web ? '' : 'dim'}">${esc(q.text)}</div>` : (web ? '' : '<div class="pt dim">(PPT로 보여주는 문제)</div>')}${web && safeImg(q.image) ? `<img src="${safeImg(q.image)}" alt="">` : ''}${body}<div class="pva">정답: ${esc(dispAnswer(q) || '(없음)')}${q.explanation ? ' · ' + esc(q.explanation) : ''}</div></div>`;
   }).join('');
@@ -2559,7 +2762,7 @@ function renderSheetLive() {
   app.innerHTML = `<div class="wrap wide">
   <div class="topbar"><div><div class="muted" style="font-size:12px">방 코드</div><div class="code">${esc(T.code)}</div></div>
     <div class="ttl">${esc(T.meta.title)} <span class="badge">평가지 ${T.meta.np}쪽 · ${T.qs.length}문항</span> <span class="badge rmb">${esc(rmTag(T.meta))}</span></div>
-    ${toolsBar({ snd: 1 })}</div>
+    ${toolsBar({ snd: 1, sv: 1 })}</div>
   <div class="live"><div class="live-l"><div id="tl-ctrl" class="card"></div></div>
     <div class="live-r"><div class="card"><h3 id="tl-h">학생</h3><div id="tl-board"></div></div></div></div>
   <div class="card" id="tl-essay" style="display:none"></div>
