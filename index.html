@@ -2123,7 +2123,20 @@ function recXlsx() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), '문항별');
   XLSX.writeFile(wb, `퀴즈기록_${fname(R.title)}_${R.date}.xlsx`);
 }
+function exportSheetRes() {   // 평가지: 학생별로 칸마다 쓴 답을 한 줄씩 (설문·검사 결과 취합용)
+  try {
+    const list = ranked(T.players).slice().sort(byName), m = T.meta, lab = (q, i) => String(q.label || i + 1);
+    const ans = (id, i) => { const e = T.sans[id], v = e && e.a ? e.a[i] : ''; return v === undefined || v === null ? '' : dispValue({ n: qInfo(T.qs[i]).n, choices: T.qs[i].choices }, v); };
+    const det = [['번호', '이름', ...T.qs.map(lab), '정답 수', '점수']];
+    list.forEach(p => { const pl = T.players[p.id] || {}; det.push([pl.no || '', p.name, ...T.qs.map((_, i) => ans(p.id, i)), p.ok, p.score]); });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), '학생별 답');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['제목', m.title], ['날짜', new Date(m.createdAt || Date.now()).toLocaleDateString('ko-KR')], ['문항 수', T.qs.length], ['참여 학생', list.length]]), '요약');
+    XLSX.writeFile(wb, `평가지결과_${fname(m.title)}_${T.code}.xlsx`);
+  } catch (e) { toast('엑셀로 저장하지 못했어요'); console.error(e); }
+}
 async function exportRes() {
+  if (T.meta.mode === 'sheet') return exportSheetRes();
   try {
     if (T.state && T.state.phase === 'revealed' && T.meta.grading === 'self') await doFinalizeSelf();
     const A = (await db.ref(`quizboard/${T.code}/answers`).once('value')).val(), m = T.meta;
@@ -2762,7 +2775,7 @@ function renderSheetLive() {
   app.innerHTML = `<div class="wrap wide">
   <div class="topbar"><div><div class="muted" style="font-size:12px">방 코드</div><div class="code">${esc(T.code)}</div></div>
     <div class="ttl">${esc(T.meta.title)} <span class="badge">평가지 ${T.meta.np}쪽 · ${T.qs.length}문항</span> <span class="badge rmb">${esc(rmTag(T.meta))}</span></div>
-    ${toolsBar({ snd: 1, sv: 1 })}</div>
+    ${toolsBar({ snd: 1, sv: 1, xlsx: 1 })}</div>
   <div class="live"><div class="live-l"><div id="tl-ctrl" class="card"></div></div>
     <div class="live-r"><div class="card"><h3 id="tl-h">학생</h3><div id="tl-board"></div></div></div></div>
   <div class="card" id="tl-essay" style="display:none"></div>
