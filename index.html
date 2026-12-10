@@ -59,6 +59,12 @@ textarea.shinl{height:auto}
 .shinl.rbad{background:#fee2e2 !important;border-color:#ef4444 !important;color:#991b1b !important}
 .shq.rok{background:#f0fdf4;border-radius:12px}.shq.rbad{background:#fff1f2;border-radius:12px}
 .shmk{position:absolute;transform:translate(-62%,-62%);font-size:15px;line-height:1;pointer-events:none;z-index:3;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+
+.fm-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.fm-row>label:first-child{min-width:74px;font-weight:800}.fm-row select,.fm-row input[type=date]{font-size:17px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.fmblk input[type=text]{display:block;width:100%;margin:5px 0;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px;box-sizing:border-box}.fm-sub{font-weight:800;margin:12px 0 4px}.fm-en{font-weight:800;color:var(--pri)}
+.fm-radios label{margin-right:14px;font-weight:700}.fmleg{display:flex;flex-direction:column;gap:3px;font-size:14px;background:#f7f8fd;border-radius:10px;padding:10px}
+.fmlv{display:inline-block;font-size:12px;font-weight:800;padding:3px 8px;border-radius:99px;background:#eef;white-space:nowrap}.fmlv.lva{background:#fde2e2;color:#9b1c1c}.fmlv.lvb{background:#ffedd5;color:#9a3412}.fmlv.lvc{background:#e5e7eb;color:#374151}.fmlv.lvd{background:#dbeafe;color:#1e40af}.fmlv.lve{background:#e0e7ff;color:#3730a3}
+.fm-det{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;margin-top:4px}
 .shot-prev{display:block;max-width:100%;max-height:300px;margin:10px auto;border-radius:12px;border:1px solid var(--line);cursor:zoom-in}
 .ts-in{font-size:16px !important;font-weight:800;height:38px;padding:4px 6px !important;text-align:center;margin:0}
 .shot-th{width:64px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:zoom-in}
@@ -551,11 +557,11 @@ async function keepAwake(on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S) keepAwake(true); });
 
 /* ---------- 방식(모드) ---------- */
-const MODE_LABEL = { web: '① 웹앱 문제·정답', ppt: '② PPT 문제 · 웹앱 채점', self: '③ PPT 문제·정답 · 각자 채점', sheet: '평가지(시험지)', shot: '외부 결과 올리기' };
+const MODE_LABEL = { form: '진로흥미탐색 입력', web: '① 웹앱 문제·정답', ppt: '② PPT 문제 · 웹앱 채점', self: '③ PPT 문제·정답 · 각자 채점', sheet: '평가지(시험지)', shot: '외부 결과 올리기' };
 function normMeta(m) {
   const o = Object.assign({}, m || {});
   if (o.mode === 'question') o.mode = 'web'; else if (o.mode === 'answer') o.mode = 'ppt';
-  if (!['web', 'ppt', 'self', 'sheet', 'shot'].includes(o.mode)) o.mode = 'web';
+  if (!['web', 'ppt', 'self', 'sheet', 'shot', 'form'].includes(o.mode)) o.mode = 'web';
   if (!['text', 'draw', 'none'].includes(o.input)) o.input = o.mode === 'self' ? 'none' : 'text';
   if (o.mode === 'self') o.grading = 'self';
   else { if (o.input === 'none') o.input = 'text'; o.grading = o.grading === 'teacher' ? 'teacher' : 'auto'; if (o.input === 'draw') o.grading = 'teacher'; }
@@ -852,8 +858,9 @@ function startStudent(code, pid, name) {
   S = { code, pid, name, meta: null, qs: [], state: null, players: {}, reveal: {}, myAns: null, myMark: null, pick: null, draft: '', curKey: null, qUnsubs: [], strokes: [], tool: { c: 0, w: 9, eraser: false }, hideTools: false, editing: false, cardOpen: true, penAt: 0, pageKey: '', cardKey: 'off', draftSent: {}, autoDone: {}, k: 1, cv: null, dims: LDIM };
   app.innerHTML = `<div class="wrap student"><div class="shead"><b id="s-title"></b><span class="chip" id="s-chip"></span></div><div id="s-body"></div><div class="foot"><a href="#" data-act="leave">나가기</a></div></div><div id="s-card" class="card-ov"></div>`;
   keepAwake(true);
-  S.sh = null; S.sheetKey = null; S.sheetSub = undefined; S.rk = null; S.shot = null; S.shotSub = null; S.pc = { fb: null, mine: null, loaded: false, loading: false, nMine: 0 };
+  S.sh = null; S.sheetKey = null; S.sheetSub = undefined; S.rk = null; S.shot = null; S.shotSub = null; S.fm = null; S.formSub = undefined; S.pc = { fb: null, mine: null, loaded: false, loading: false, nMine: 0 };
   const R = p => db.ref(`quizboard/${code}/${p}`);
+  listen(R(`forms/${pid}`), v => { if (!S) return; S.formSub = v || null; if (S.meta && S.meta.mode === 'form') renderAll(); });
   listen(R(`shots/${pid}`), v => { if (!S) return; S.shotSub = v ? Object.assign({}, v, { img: safeImg(v.img), s: num(v.s), r: num(v.r) }) : null; if (S.meta && S.meta.mode === 'shot') renderAll(); });
   listen(R('retryKey'), v => { if (!S) return; S.rk = v ? toArr(v).map(k => ({ type: k.t, answer: k.a, choices: toArr(k.c), nChoices: k.n, points: k.p, explanation: k.e || '' })) : null; if (S.meta && S.meta.paced) renderAll(); });
   listen(R('sheetKey'), v => { if (!S) return; S.sheetKey = v || null; if (S.meta && S.meta.mode === 'sheet') renderAll(); });
@@ -907,7 +914,7 @@ function onStateChange() {
 function revealOf() { const st = S.state; if (!st || st.q < 0) return null; const e = findI(S.reveal, st.q); return e ? e[1] : null; }
 function renderAll() { if (!S || !S.meta) return; [renderPage, renderCard, refreshDyn].forEach(f => { try { f(); } catch (e) { softFail(e); } }); }
 function cardActive() {
-  const st = S.state, m = S.meta; if (!st || st.q < 0 || !m || m.input === 'none' || m.mode === 'sheet' || m.mode === 'shot') return false;
+  const st = S.state, m = S.meta; if (!st || st.q < 0 || !m || m.input === 'none' || m.mode === 'sheet' || m.mode === 'shot' || m.mode === 'form') return false;
   const ph = st.phase, sub = submitted();
   if (ph === 'open') return m.input === 'draw' ? (!sub || S.cardOpen) : (sub && S.cardOpen);
   if (ph === 'grading') return sub && S.cardOpen;
@@ -971,6 +978,7 @@ function renderPage() {
   const m = S.meta, st = S.state;
   if (m.mode === 'sheet') return renderSheetPage(body);
   if (m.mode === 'shot') return renderShotPage(body);
+  if (m.mode === 'form') return renderFormPage(body);
   if (m.paced) return renderPacedPage(body);
   const key = JSON.stringify([S.curKey, st && st.phase, submitted(), S.cardOpen, S.editing, S.qs.length, S.qsSig, m.mode, m.input, m.grading, !!revealOf()]);
   if (key === S.pageKey) return; S.pageKey = key;
@@ -1110,7 +1118,7 @@ function refreshDyn() {
 function studentTick() {
   { const ss = LS.get('quizsess', null); if (S && !S.fake && ss && ss.code === S.code && Date.now() - (ss.at || 0) > 60000) { ss.at = Date.now(); LS.set('quizsess', ss); } }
   if (!S || !S.state || !S.meta) return;
-  if (S.meta.mode === 'shot') return;
+  if (S.meta.mode === 'shot' || S.meta.mode === 'form') return;
   if (S.meta.mode === 'sheet') return sheetTick();
   if (S.meta.paced) return;
   const st = S.state; if (st.phase !== 'open') return;
@@ -1259,7 +1267,7 @@ function renderTHome() {
   app.innerHTML = `<div class="wrap narrow">
     <div class="hero">${LOGO}<h1>선생님 화면</h1><p>문제를 내고, 진행하고, 기록을 모아 봐요</p></div>
     <button class="btn primary big hnew" data-act="newRoom">${ic('plus')} 새 퀴즈 만들기</button>
-    <div class="hgrid"><button class="htile" data-act="shLib">${ic('file')}평가지 보관함</button><button class="htile" data-act="shotNew">${ic('camera')}외부 결과 받기</button><button class="htile" data-act="openRecords">${ic('folder')}지난 기록</button><button class="htile" data-act="dlTemplate">${ic('sheet')}엑셀 문제 양식</button></div>
+    <div class="hgrid"><button class="htile" data-act="shLib">${ic('file')}평가지 보관함</button><button class="htile" data-act="shotNew">${ic('camera')}외부 결과 받기</button>${LS.get('hideFormTile', false) ? '' : `<button class="htile" data-act="formNew">${ic('sheet')}진로흥미 결과 입력</button>`}<button class="htile" data-act="openRecords">${ic('folder')}지난 기록</button><button class="htile" data-act="dlTemplate">${ic('sheet')}엑셀 문제 양식</button></div>
     <div class="card"><h3>내 퀴즈방</h3>${rooms.length ? rooms.map(r => `<div class="rm"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span>${r.hw ? ' <span class="badge">과제</span>' : ''} 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}</div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="delLocal" data-code="${esc(r.code)}" title="목록에서 삭제">삭제</button></div>`).join('') : '<div class="muted">아직 만든 퀴즈방이 없어요.</div>'}</div>
     <div class="card"><div class="row"><input type="text" id="open-code" inputmode="numeric" maxlength="6" placeholder="방 코드" class="grow"><button class="btn" data-act="openByCode">코드로 열기</button></div></div>
     <div class="foot"><a href="#" data-act="leave">← 학생 화면으로</a></div></div>`;
@@ -1447,6 +1455,10 @@ async function openRoom(code) {
     const meta = normMeta(raw);
     const known = LS.get('qb_rooms', []);
     if (!known.find(r => r.code === code)) { known.unshift({ code, title: meta.title, at: meta.createdAt || Date.now(), mode: meta.mode, hw: !!meta.paced }); LS.set('qb_rooms', known); }
+    if (meta.mode === 'form') {
+      T = { code, meta, local: null, qs: [], players: {}, ans: {}, dr: {}, mk: {}, sans: {}, shots: {}, forms: {}, curQ: -2, qUn: [], state: null, overlay: null, showAns: false, peek: false, group: false, big: false, zoom: null, busy: false, groups: {} };
+      return renderFormLive();
+    }
     if (meta.mode === 'shot') {
       LENIENT = true;
       T = { code, meta, local: null, qs: [], players: {}, ans: {}, dr: {}, mk: {}, sans: {}, shots: {}, curQ: -2, qUn: [], state: null, overlay: null, showAns: false, peek: false, group: false, big: false, zoom: null, busy: false, groups: {} };
@@ -1678,6 +1690,7 @@ function drawLive2() {
   if (view !== 'tLive' || !T || !T.state) return;
   if (T.meta.mode === 'sheet') return drawSheetLive();
   if (T.meta.mode === 'shot') return drawShotLive();
+  if (T.meta.mode === 'form') return drawFormLive();
   if (T.meta.paced) return drawSelfLive();
   { const box = $('#tl-q'), h = tqHTML(); if (box) { box.style.display = h ? '' : 'none'; setHTML(box, h, h); } }
   { const h = ctrlHTML(); setHTML($('#tl-ctrl'), h, h); }   // 바뀐 부분만 다시 그려서 깜빡임·렉을 줄여요
@@ -1738,7 +1751,7 @@ function soundTick(st, left) {
 }
 function teacherTick() {
   if (!T || !T.state) return;
-  if (T.meta.mode === 'shot') return;
+  if (T.meta.mode === 'shot' || T.meta.mode === 'form') return;
   if (T.overlay === 'stuview' && T.sv && T.sv.f && $('#sv-wrap')) { const keep = S; S = T.sv.f; try { studentTick(); } catch (e) { } finally { S = keep; } }   // 학생 화면 속 남은 시간
   if (T.meta.mode === 'sheet') return sheetTeacherTick();
   const st = T.state, tm = $('#t-timer'); if (!tm) return;
@@ -1921,6 +1934,7 @@ async function finishQuiz() {
 }
 async function saveRecord() {
   if (T.meta.mode === 'shot') return saveShotRecord();
+  if (T.meta.mode === 'form') return;
   const m = T.meta, players = await freshPlayers(true), list = ranked(players);   // 중간에 나갔던 학생도 기록에 포함
   if (!list.length) return toast('참가자가 없어서 기록을 저장하지 않았어요');
   // 글씨 답만 내려받아요 (그림 데이터는 무거워서 기록에 넣지 않아요)
@@ -2137,6 +2151,7 @@ function exportSheetRes() {   // 평가지: 학생별로 칸마다 쓴 답을 �
 }
 async function exportRes() {
   if (T.meta.mode === 'sheet') return exportSheetRes();
+  if (T.meta.mode === 'form') return exportFormRes();
   try {
     if (T.state && T.state.phase === 'revealed' && T.meta.grading === 'self') await doFinalizeSelf();
     const A = (await db.ref(`quizboard/${T.code}/answers`).once('value')).val(), m = T.meta;
@@ -2266,6 +2281,28 @@ const A = {
       } catch (e) { console.error(e); toast('방을 만들지 못했어요. 연결을 확인해 주세요.'); }
     })();
   },
+  formNew() {
+    const title = prompt('진로흥미탐색 결과를 받을 방 이름을 입력하세요.\n(예: 5학년 3반 진로흥미탐색)', ''); if (title === null) return;
+    const grade = prompt('학년을 입력하세요.', '5'); if (grade === null) return;
+    (async () => {
+      try {
+        let code = null;
+        for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
+        if (!code) return toast('방 코드를 만들지 못했어요');
+        const meta = { title: title.trim() || '진로흥미탐색 결과', mode: 'form', input: 'text', grading: 'auto', showRank: false, pubRank: false, createdAt: Date.now(), total: 0, grade: grade.trim() || '5' };
+        await db.ref().update({ [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/state`]: { q: 0, phase: 'open', startedAt: now() } });
+        const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: meta.createdAt, mode: 'form' }); LS.set('qb_rooms', rooms);
+        openRoom(code);
+      } catch (e) { console.error(e); toast('방을 만들지 못했어요. 연결을 확인해 주세요.'); }
+    })();
+  },
+  formHideTile() { if (!confirm('홈 화면의 "진로흥미 결과 입력" 버튼을 숨길까요?\n(이 방과 결과는 그대로 남아요. 엑셀은 먼저 저장해 두세요.)')) return; LS.set('hideFormTile', true); toast('홈 화면에서 숨겼어요'); },
+  formClose() { if (!confirm('접수를 마감할까요? 마감하면 학생이 고칠 수 없어요. (엑셀은 언제든 저장할 수 있어요)')) return; guarded(async () => { await baseRef().child('state').update({ phase: 'finished' }); }); },
+  formReopen() { guarded(async () => { await baseRef().child('state').update({ phase: 'open' }); }); },
+  formDel(el) { const id = el.dataset.pid, p = T.players[id]; if (!confirm(`${p ? p.name : ''} 학생의 제출을 지울까요?`)) return; guarded(async () => { await baseRef().update({ [`forms/${id}`]: null }); if (T.fmOpen === id) T.fmOpen = null; }); },
+  formOpen(el) { T.fmOpen = T.fmOpen === el.dataset.pid ? null : el.dataset.pid; drawFormLive(); },
+  formSubmit() { formSubmit(); },
+  formEdit() { S.fm = { built: '', d: formToFlat(S.formSub), edit: true }; renderAll(); },
   shotClose() { if (!confirm('접수를 끝내고 점수·순위를 기록으로 저장할까요?')) return; guarded(async () => { await baseRef().child('state').update({ phase: 'finished' }); await saveRecord(); }); },
   shotReopen() { guarded(async () => { await baseRef().child('state').update({ phase: 'open' }); }); },
   shotDel(el) { const id = el.dataset.pid, p = T.players[id]; if (!confirm(`${p ? p.name : ''} 학생의 제출을 지울까요?`)) return; guarded(async () => { await baseRef().update({ [`shots/${id}`]: null, [`players/${id}/score`]: 0, [`players/${id}/ext`]: null, [`players/${id}/xr`]: null }); if (T.state && T.state.phase === 'finished') shResaveSoon(); }); },
@@ -2379,7 +2416,7 @@ const A = {
   kickSh(el) {   // 평가지 방: 유령·중복 접속 학생을 지워요 (그 학생의 제출·점수도 함께)
     const id = el.dataset.id, p = T.players[id]; if (!p) return;
     if (!confirm(`'${p.name}' 학생을 지울까요?\n이 학생이 낸 답과 점수도 함께 사라져요. (같은 이름으로 다시 입장은 가능해요)`)) return;
-    guarded(async () => { const u = { [`players/${id}`]: null, [`sheetAns/${id}`]: null, [`shots/${id}`]: null }; if (T.meta.paced) T.qs.forEach((_, i) => { u[`answers/${i}/${id}`] = null; }); await baseRef().update(u); toast(`${p.name} 학생을 지웠어요`); });
+    guarded(async () => { const u = { [`players/${id}`]: null, [`sheetAns/${id}`]: null, [`shots/${id}`]: null, [`forms/${id}`]: null }; if (T.meta.paced) T.qs.forEach((_, i) => { u[`answers/${i}/${id}`] = null; }); await baseRef().update(u); toast(`${p.name} 학생을 지웠어요`); });
   },
   kick(el) { if (confirm('이 참가자를 내보낼까요?')) db.ref(`quizboard/${T.code}/players/${el.dataset.id}`).remove().catch(netFail); },
   mark(el) {
@@ -3286,6 +3323,139 @@ function drawShotRecord() {
   <div class="card"><h3>점수 · 순위</h3><div class="rscroll"><table class="rtbl"><thead><tr><th>순위</th><th class="l">이름</th><th>점수</th><th>화면 순위</th></tr></thead><tbody>` +
     R.ps.map(p => `<tr><td>${p.r}</td><td class="l"><b>${esc(p.n)}</b></td><td><b>${p.s}</b></td><td>${p.er ? p.er + '위' : '-'}</td></tr>`).join('') + '</tbody></table></div></div></div>';
   app.innerHTML = h;
+}
+
+// ===== 진로흥미탐색 결과 입력 (form 모드) =====
+const FTYPES = [['R', '현실형', 'Realistic'], ['I', '탐구형', 'Investigative'], ['A', '예술형', 'Artistic'], ['S', '사회형', 'Social'], ['E', '진취형', 'Enterprising'], ['C', '관습형', 'Conventional']];
+const FEN = Object.fromEntries(FTYPES.map(t => [t[1], t[2]]));
+const FLEG = [[64, '매우 높은 흥미', 'a'], [57, '높은 흥미', 'b'], [43, '보통 흥미', 'c'], [36, '낮은 흥미', 'd'], [-1e9, '매우 낮은 흥미', 'e']];
+const fLevel = v => { if (v === '' || v === null || v === undefined || !isFinite(+v)) return null; const n = +v; return FLEG.find(l => n >= l[0]); };
+const fNames = FTYPES.map(t => t[1]);
+function formToFlat(f) {
+  const d = {}; if (!f) return d;
+  d.sex = f.sex || ''; d.date = f.date || ''; d.rep = f.rep || ''; d.h1 = f.h1 || ''; d.h2 = f.h2 || '';
+  FTYPES.forEach(t => { const v = f.sc && f.sc[t[0]]; d['s' + t[0]] = v === undefined || v === null ? '' : String(v); });
+  toArr(f.b).forEach((b, k) => { if (k > 1 || !b) return; d['t' + k] = b.t || ''; toArr(b.f).forEach((x, i) => { d[`f${k}_${i}`] = x || ''; }); toArr(b.j).forEach((x, i) => { d[`j${k}_${i}`] = x || ''; }); });
+  return d;
+}
+function formFromFlat(d) {
+  const sc = {}; FTYPES.forEach(t => { sc[t[0]] = parseFloat(d['s' + t[0]]); });
+  const b = [0, 1].map(k => ({ t: d['t' + k] || '', f: [0, 1, 2, 3, 4].map(i => (d[`f${k}_${i}`] || '').trim()), j: [0, 1, 2, 3, 4].map(i => (d[`j${k}_${i}`] || '').trim()) }));
+  return { sex: d.sex, date: d.date, rep: d.rep, h1: d.h1 || '', h2: d.h2 || '', sc, b, t: now() };
+}
+const fSel = (key, val, ph) => `<select data-fk="${key}"><option value="">${ph || '선택'}</option>${fNames.map(n => `<option${val === n ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+function formBlockHTML(k, d) {
+  const t = d['t' + k] || '';
+  return `<div class="card fmblk"><h3>흥미유형 ${k + 1}</h3>
+  <div class="fm-row"><label>흥미유형</label>${fSel('t' + k, t)}<span class="fm-en" id="fm-en${k}">${esc(FEN[t] || '')}</span></div>
+  <div class="fm-sub">특징</div>${[0, 1, 2, 3, 4].map(i => `<input type="text" data-fk="f${k}_${i}" value="${esc(d[`f${k}_${i}`] || '')}" placeholder="특징 ${i + 1}" maxlength="80">`).join('')}
+  <div class="fm-sub">추천 직업</div>${[0, 1, 2, 3, 4].map(i => `<input type="text" data-fk="j${k}_${i}" value="${esc(d[`j${k}_${i}`] || '')}" placeholder="직업 ${i + 1}" maxlength="40">`).join('')}</div>`;
+}
+function formLegendHTML() {
+  return `<div class="fmleg">${[...FLEG].map(l => ({ a: '64점 이상', b: '57~63점', c: '43~56점', d: '36~42점', e: '35점 이하' })[l[2]] + ' : <b>' + l[1] + '</b>').map(x => `<span>${x}</span>`).join('')}</div>`;
+}
+function formLvBadge(v) { const l = fLevel(v); return l ? `<span class="fmlv lv${l[2]}">${l[1]}</span>` : ''; }
+function renderFormPage(body) {
+  const wrap = document.querySelector('.wrap.student'); if (wrap) wrap.classList.remove('sheetmode');
+  const chip = $('#s-chip'); if (chip) chip.style.display = 'none';
+  const st = S.state, fin = !!st && st.phase === 'finished', sub = S.formSub;
+  if (sub === undefined) return;   // 아직 불러오는 중
+  if (!S.fm) { S.fm = { built: '', d: formToFlat(sub), edit: false }; if (!S.fm.d.date) S.fm.d.date = ymd(new Date(now())); }
+  const fm = S.fm, key = [fin, !!sub, sub ? sub.t : 0, fm.edit].join('|');
+  if (fm.built === key) return; fm.built = key;
+  const me = S.players[S.pid] || {}, nm = esc(me.name || S.name || ''), gr = esc(S.meta.grade || '5');
+  if (sub && !fm.edit || fin) {
+    if (!sub) { body.innerHTML = '<div class="card center"><h2>접수가 끝났어요</h2><p class="muted">제출한 결과가 없어요</p></div>'; return; }
+    const d = formToFlat(sub);
+    body.innerHTML = `<div class="card center">${ic('check')}<h2>${fin ? '접수 끝!' : '제출 완료!'}</h2><p class="muted">${nm} · ${gr}학년 · 대표 흥미유형 <b>${esc(sub.rep)}</b></p>${fin ? '' : '<button class="btn" data-act="formEdit">고치기</button>'}</div>
+    <div class="card"><h3>내가 낸 점수</h3>${FTYPES.map(t => `<div class="rate"><b style="width:64px">${t[1]}</b><span style="flex:1"><b>${esc(d['s' + t[0]])}점</b></span>${formLvBadge(d['s' + t[0]])}</div>`).join('')}</div>`;
+    return;
+  }
+  body.innerHTML = `<div class="card"><h3>진로흥미탐색 검사 결과 입력</h3><p class="muted" style="margin:0">검사 결과표를 보고 그대로 적어 주세요.</p>
+    <div class="fm-row" style="margin-top:10px"><label>이름</label><b>${nm}</b><span class="muted">${gr}학년</span></div>
+    <div class="fm-row"><label>성별</label><span class="fm-radios"><label><input type="radio" name="fm-sex" data-fk="sex" value="남"${fm.d.sex === '남' ? ' checked' : ''}> 남</label><label><input type="radio" name="fm-sex" data-fk="sex" value="여"${fm.d.sex === '여' ? ' checked' : ''}> 여</label></span></div>
+    <div class="fm-row"><label>검사일</label><input type="date" data-fk="date" value="${esc(fm.d.date || ymd(new Date(now())))}"></div></div>
+  <div class="card"><h3>대표 흥미유형</h3><div class="fm-row"><label>나는</label>${fSel('rep', fm.d.rep)}<span>형</span></div>
+    <div class="fm-row"><label>높은 흥미</label>${fSel('h1', fm.d.h1)}${fSel('h2', fm.d.h2)}</div></div>
+  <div class="card"><h3>흥미유형별 점수</h3>${FTYPES.map(t => `<div class="fm-row"><label>${t[0]} ${t[1]}</label><input type="number" inputmode="numeric" min="0" max="100" data-fk="s${t[0]}" value="${esc(fm.d['s' + t[0]] || '')}" style="width:84px"><span id="fm-lv-${t[0]}">${formLvBadge(fm.d['s' + t[0]])}</span></div>`).join('')}
+    <div class="fm-sub">점수 읽는 법</div>${formLegendHTML()}</div>
+  ${formBlockHTML(0, fm.d)}${formBlockHTML(1, fm.d)}
+  <div class="card"><div id="fm-msg" class="muted" style="margin-bottom:8px"></div><button class="btn primary big" data-act="formSubmit">${sub ? '다시 제출하기' : '제출하기'}</button></div>`;
+}
+function formMissing(d) {
+  const m = [];
+  if (!d.sex) m.push('성별'); if (!d.date) m.push('검사일'); if (!d.rep) m.push('대표 흥미유형');
+  FTYPES.forEach(t => { const v = parseFloat(d['s' + t[0]]); if (!isFinite(v) || v < 0 || v > 100) m.push(t[1] + ' 점수'); });
+  return m;
+}
+async function formSubmit() {
+  const fm = S.fm, st = S.state; if (!fm || fm.sending || !st || st.phase === 'finished') return;
+  const miss = formMissing(fm.d); if (miss.length) { const el = $('#fm-msg'); if (el) { el.textContent = '아직 안 쓴 칸: ' + miss.join(', '); el.style.color = 'var(--bad)'; } return toast('빠진 칸이 있어요'); }
+  fm.sending = true;
+  try { await db.ref(`quizboard/${S.code}/forms/${S.pid}`).set(formFromFlat(fm.d)); S.fm = null; toast('제출했어요'); renderAll(); }
+  catch (e) { fm.sending = false; toast('제출하지 못했어요. 연결을 확인해 주세요.'); }
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.dataset || !t.dataset.fk || !S || !S.fm) return;
+  const k = t.dataset.fk; S.fm.d[k] = t.value;
+  if (/^s[RIASEC]$/.test(k)) { const el = $('#fm-lv-' + k[1]); if (el) el.innerHTML = formLvBadge(t.value); }
+  if (/^t[01]$/.test(k)) { const el = $('#fm-en' + k[1]); if (el) el.textContent = FEN[t.value] || ''; }
+  if (k === 'rep' && !S.fm.d.h1 && t.value) { /* 대표 유형은 보통 높은 흥미 첫째와 같아요 — 자동 채우지 않음 */ }
+});
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.fk && S && S.fm && (t.tagName === 'SELECT' || t.type === 'radio' || t.type === 'date')) { S.fm.d[t.dataset.fk] = t.value; if (/^t[01]$/.test(t.dataset.fk)) { const el = $('#fm-en' + t.dataset.fk[1]); if (el) el.textContent = FEN[t.value] || ''; } } });
+function renderFormLive() {
+  detach(); view = 'tLive';
+  app.innerHTML = `<div class="wrap wide">
+  <div class="topbar"><div><div class="muted" style="font-size:12px">방 코드</div><div class="code">${esc(T.code)}</div></div>
+    <div class="ttl">${esc(T.meta.title)} <span class="badge">진로흥미탐색 입력</span></div>
+    ${toolsBar({ xlsx: 1 })}</div>
+  <div class="live"><div class="live-l"><div id="tl-ctrl" class="card"></div></div>
+    <div class="live-r"><div class="card"><h3 id="tl-h">학생</h3><div id="tl-board"></div></div></div></div>
+  <div class="card"><div class="row"><button class="btn sm" data-act="cleanOff">접속 끊긴 명단 정리</button><button class="btn sm" data-act="formHideTile">홈 메뉴에서 이 버튼 숨기기</button><button class="btn sm danger" data-act="delRoom">방 삭제</button></div></div>
+  <div id="overlay"></div></div>`;
+  T.forms = {};
+  const R = p => db.ref(`quizboard/${T.code}/${p}`);
+  listen(R('state'), v => { if (!T) return; T.state = v || { q: 0, phase: 'open' }; updateLive(); });
+  listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
+  listen(R('forms'), v => { if (!T) return; const o = {}; entriesOf(v).forEach(([k, f]) => { if (f && typeof f === 'object') o[k] = f; }); T.forms = o; updateLive(); });
+}
+function formRows() {
+  const forms = T.forms || {};
+  return entriesOf(T.players).map(([id, p]) => Object.assign({ id }, p)).sort((a, b) => (parseInt(a.no) || 1e9) - (parseInt(b.no) || 1e9) || String(a.name).localeCompare(String(b.name), 'ko')).map(p => ({ p, f: forms[p.id] || null }));
+}
+function formDetailHTML(p, f) {
+  const d = formToFlat(f);
+  return `<div class="card" style="background:#f7f8fd"><h3>${esc(p.name)} 학생 · 대표 ${esc(f.rep)}형 · 높은 흥미 ${esc([f.h1, f.h2].filter(Boolean).join(', ') || '-')}</h3>
+  <div class="rscroll"><table class="rtbl"><tbody><tr>${FTYPES.map(t => `<th>${t[1]}</th>`).join('')}</tr><tr>${FTYPES.map(t => `<td><b>${esc(d['s' + t[0]])}</b><br>${formLvBadge(d['s' + t[0]])}</td>`).join('')}</tr></tbody></table></div>
+  ${[0, 1].map(k => `<div style="margin-top:8px"><b>${esc(d['t' + k] || '-')}</b> <span class="muted">${esc(FEN[d['t' + k]] || '')}</span><div class="fm-det"><div><b>특징</b>${[0, 1, 2, 3, 4].map(i => d[`f${k}_${i}`] ? `<div>· ${esc(d[`f${k}_${i}`])}</div>` : '').join('')}</div><div><b>추천 직업</b>${[0, 1, 2, 3, 4].map(i => d[`j${k}_${i}`] ? `<div>· ${esc(d[`j${k}_${i}`])}</div>` : '').join('')}</div></div></div>`).join('')}</div>`;
+}
+function drawFormLive() {
+  if (view !== 'tLive' || !T || !T.state) return;
+  const st = T.state, fin = st.phase === 'finished', rows = formRows(), sub = rows.filter(r => r.f), wait = rows.filter(r => !r.f);
+  const c = (fin ? `<div class="center">${ic('check')}<h2>접수 마감</h2><p class="muted">엑셀은 ⋯ 더보기 → 결과 엑셀에서 저장해요.</p></div><button class="btn big" data-act="formReopen">접수 다시 열기</button>`
+    : phzHTML('open', ic('sheet'), '결과 입력', '접수 중') + cntHTML(sub.length, rows.length, '제출') + whoHTML(wait.map(r => r.p.name)) + `<button class="btn primary big" data-act="formClose">접수 마감</button>`) +
+    `<div style="margin-top:12px"><b>대표 흥미유형 분포</b>${FTYPES.map(t => { const n = sub.filter(r => r.f.rep === t[1]).length, pct = sub.length ? Math.round(n / sub.length * 100) : 0; return `<div class="rate"><b style="width:54px">${t[1]}</b><div class="bar"><i style="width:${pct}%"></i></div><span>${n}명</span></div>`; }).join('')}</div>`;
+  setHTML($('#tl-ctrl'), c, c);
+  const tr = rows.map(({ p, f }) => f ? `<tr data-act="formOpen" data-pid="${esc(p.id)}"${T.fmOpen === p.id ? ' class="pick"' : ''}><td>${esc(p.no || '')}</td><td class="l"><b>${esc(p.name)}</b></td><td>${esc(f.sex)}</td><td>${esc(f.rep)}</td><td>${esc(f.h1 || '')}${f.h2 ? ', ' + esc(f.h2) : ''}</td>${FTYPES.map(t => `<td>${esc(f.sc && f.sc[t[0]] !== undefined ? f.sc[t[0]] : '')}</td>`).join('')}<td><button class="btn sm danger" data-act="formDel" data-pid="${esc(p.id)}">삭제</button></td></tr>` : '').join('');
+  const open = T.fmOpen && T.forms[T.fmOpen] && T.players[T.fmOpen] ? formDetailHTML(T.players[T.fmOpen], T.forms[T.fmOpen]) : '';
+  const b = `${tr ? `<div class="rscroll"><table class="rtbl"><thead><tr><th>번호</th><th class="l">이름</th><th>성별</th><th>대표</th><th>높은 흥미</th>${FTYPES.map(t => `<th>${t[0]}</th>`).join('')}<th></th></tr></thead><tbody>${tr}</tbody></table></div><p class="muted" style="font-size:12px;margin:6px 0 0">줄을 누르면 특징·추천 직업까지 볼 수 있어요.</p>` : '<div class="muted center">아직 제출한 학생이 없어요</div>'}${open}${wait.length ? `<div class="chips" style="margin-top:10px"><span class="muted" style="font-size:13px">미제출</span>${wait.map(r => `<span class="chip2">${esc(r.p.name)}</span>`).join('')}</div>` : ''}`;
+  const board = $('#tl-board'); if (board) setHTML(board, b, b);
+  const h = $('#tl-h'); if (h) h.textContent = `제출 현황 (${sub.length}/${rows.length}명)`;
+}
+function exportFormRes() {
+  const m = T.meta, rows = formRows().filter(r => r.f);
+  if (!rows.length) return toast('제출한 학생이 없어요');
+  const head = ['번호', '이름', '학년', '성별', '검사일', '대표 흥미유형', '높은 흥미1', '높은 흥미2', ...FTYPES.map(t => t[0] + ' ' + t[1] + ' 점수'), ...FTYPES.map(t => t[1] + ' 수준')];
+  [1, 2].forEach(k => head.push(`유형${k} 이름`, `유형${k} 영어`, ...[1, 2, 3, 4, 5].map(i => `유형${k} 특징${i}`), ...[1, 2, 3, 4, 5].map(i => `유형${k} 직업${i}`)));
+  const data = [head];
+  rows.forEach(({ p, f }) => { const d = formToFlat(f), r = [p.no || '', p.name, m.grade || '5', f.sex, f.date, f.rep, f.h1 || '', f.h2 || '', ...FTYPES.map(t => d['s' + t[0]] === '' ? '' : +d['s' + t[0]]), ...FTYPES.map(t => { const l = fLevel(d['s' + t[0]]); return l ? l[1] : ''; })];
+    [0, 1].forEach(k => r.push(d['t' + k] || '', FEN[d['t' + k]] || '', ...[0, 1, 2, 3, 4].map(i => d[`f${k}_${i}`] || ''), ...[0, 1, 2, 3, 4].map(i => d[`j${k}_${i}`] || ''))); data.push(r); });
+  const dist = [['대표 흥미유형', '인원', '비율(%)']]; FTYPES.forEach(t => { const n = rows.filter(r => r.f.rep === t[1]).length; dist.push([t[1], n, Math.round(n / rows.length * 100)]); });
+  const avg = [['흥미유형', '평균 점수']]; FTYPES.forEach(t => { avg.push([t[1], Math.round(rows.reduce((a, r) => a + (+r.f.sc[t[0]] || 0), 0) / rows.length * 10) / 10]); });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), '학생별 결과');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...dist, [], ...avg]), '요약');
+  XLSX.writeFile(wb, `진로흥미탐색_${fname(m.title)}_${T.code}.xlsx`);
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t) return;
