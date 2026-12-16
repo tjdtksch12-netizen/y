@@ -555,6 +555,7 @@ textarea.shinl.essay,input.shinl.essay{padding:4px 6px}
 .pcr{grid-template-columns:minmax(130px,1.1fr) 2fr 64px 150px 30px}
 .svframe{max-width:960px;border-width:9px;border-radius:22px}.svframe .wrap{padding:18px 26px}
 .wrap.student{padding-bottom:28px}
+textarea.shinl.sh-in{min-width:0;min-height:0;flex:none;resize:none}
 </style>
 </head>
 <body>
@@ -3029,7 +3030,7 @@ function shInlineHTML(pi, mode, dis) {   // 평가지 쪽 위에 겹쳐 놓는 �
   return h;
 }
 const shPagesInner = (mode, dis) => Array.from({ length: S.sh.np }, (_, i) => `<div class="shpg ${S.sh.pages[i] ? 'ld' : ''}"><div class="shin"><img id="shp-${i}" ${S.sh.pages[i] ? `src="${S.sh.pages[i]}"` : ''} onload="shFitInl()" draggable="false" alt="${i + 1}쪽">${shInlineHTML(i, mode, dis)}</div><span class="pgno">${i + 1} / ${S.sh.np}</span></div>`).join('');
-function shFitInl() { document.querySelectorAll('.shinl, .shrv').forEach(el => { const h = el.clientHeight; if (h) el.style.fontSize = (el.classList.contains('essay') ? Math.max(11, Math.min(20, h * 0.26)) : Math.max(11, Math.min(40, h * 0.62))) + 'px'; }); }
+function shFitInl() { document.querySelectorAll('.shinl, .shrv').forEach(el => { const h = el.clientHeight; if (h) el.style.fontSize = (el.classList.contains('essay') ? (h < 60 ? Math.max(12, Math.min(24, h * 0.45)) : Math.max(11, Math.min(20, h * 0.26))) : Math.max(11, Math.min(40, h * 0.62))) + 'px'; }); }
 window.addEventListener('resize', shFitInl);
 let ZM = 1;
 function zmSet(v) { ZM = Math.max(1, Math.min(3.5, v)); document.documentElement.style.setProperty('--zm', ZM); const e = document.getElementById('zmv'); if (e) e.textContent = Math.round(ZM * 100) + '%'; setTimeout(shFitInl, 30); }
