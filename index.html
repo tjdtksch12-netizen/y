@@ -556,6 +556,18 @@ textarea.shinl.essay,input.shinl.essay{padding:4px 6px}
 .svframe{max-width:960px;border-width:9px;border-radius:22px}.svframe .wrap{padding:18px 26px}
 .wrap.student{padding-bottom:28px}
 textarea.shinl.sh-in{min-width:0;min-height:0;flex:none;resize:none}
+.dz{display:flex;flex-direction:column;align-items:center;gap:6px;padding:44px 20px;border:2px dashed var(--line2);border-radius:20px;background:#faf9f4;cursor:pointer;text-align:center;margin:0}.dz:hover,.dz.on{border-color:var(--pri);background:var(--infobg)}.dz b{font-size:23px}.dz span{color:var(--mute);font-size:16px;font-weight:500}
+.shstat{display:flex;flex-wrap:wrap;gap:8px 22px;margin:14px 0 4px;color:var(--mute);font-weight:700}.shstat .ok{color:var(--okfg)}
+.shdet>summary{cursor:pointer;font-weight:800;font-size:20px;list-style:none}.shdet>summary::before{content:'▸ ';color:var(--mute)}.shdet[open]>summary::before{content:'▾ '}
+
+/* ===== 방 정리·방 목록 상태 ===== */
+.rmhead{display:flex;align-items:center;gap:12px;margin-bottom:8px}.rmhead h3{margin:0;flex:1}
+.badge.rst{background:var(--waitbg);color:var(--infofg)}
+.badge.rst.ok{background:var(--okbg);color:var(--okfg)}
+.badge.rst.warn{background:var(--warnbg);color:var(--warnfg)}
+.badge.rst.bad{background:var(--badbg);color:var(--badfg)}
+.okline{font-size:18px;font-weight:700;color:var(--okfg)}
+.rm .btn:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -947,6 +959,7 @@ async function joinRoomRaw(code, name, silent, no) {
   try {
     const meta = (await db.ref(`quizboard/${code}/meta`).once('value')).val();
     if (!meta) return fail('그런 방이 없어요. 코드를 다시 확인해 주세요.');
+    purgeStaleLocal(code, meta);
     const sess = LS.get('quizsess', null);
     let pid = sess && sess.code === code ? sess.pid : null;
     const players = namedPlayers((await db.ref(`quizboard/${code}/players`).once('value')).val());
@@ -1382,10 +1395,67 @@ function renderTHome() {
   app.innerHTML = `<div class="wrap narrow">
     <div class="hero">${LOGO}<h1>선생님 화면</h1><p>문제를 내고, 진행하고, 기록을 모아 봐요</p></div>
     <button class="btn primary big hnew" data-act="newRoom">${ic('plus')} 새 퀴즈 만들기</button>
-    <div class="hgrid"><button class="htile" data-act="shLib">${ic('file')}평가지 보관함</button><button class="htile" data-act="shotNew">${ic('camera')}외부 결과 받기</button><button class="htile" data-act="openRecords">${ic('folder')}지난 기록</button><button class="htile" data-act="dlTemplate">${ic('sheet')}엑셀 문제 양식</button></div>
-    <div class="card"><h3>내 퀴즈방</h3>${rooms.length ? rooms.map(r => `<div class="rm"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span>${r.hw ? ' <span class="badge">과제</span>' : ''} 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}</div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="delLocal" data-code="${esc(r.code)}" title="목록에서 삭제">삭제</button></div>`).join('') : '<div class="muted">아직 만든 퀴즈방이 없어요.</div>'}</div>
+    <div class="hgrid"><button class="htile" data-act="shNew">${ic('file')}평가지로 시작</button><button class="htile" data-act="shotNew">${ic('camera')}외부 결과 받기</button><button class="htile" data-act="openRecords">${ic('folder')}지난 기록</button><button class="htile" data-act="dlTemplate">${ic('sheet')}엑셀 문제 양식</button></div>
+    <div class="card"><div class="rmhead"><h3>내 퀴즈방</h3><button class="btn ghost sm" data-act="roomMgr" title="서버에 남은 방을 모두 보고 정리해요">방 정리</button></div>${rooms.length ? rooms.slice(0, 8).map(rmRow).join('') + (rooms.length > 8 ? `<div class="muted" style="padding-top:10px">이 밖에 ${rooms.length - 8}개 · <a href="#" data-act="roomMgr">모두 보기</a></div>` : '') : '<div class="muted">아직 만든 퀴즈방이 없어요. 위의 “새 퀴즈 만들기”로 시작해 보세요.</div>'}</div>
     <div class="card"><div class="row"><input type="text" id="open-code" inputmode="numeric" maxlength="6" placeholder="방 코드" class="grow"><button class="btn" data-act="openByCode">코드로 열기</button></div></div>
     <div class="foot"><a href="#" data-act="leave">← 학생 화면으로</a></div></div>`;
+  fillRoomStatus();
+}
+const rmRow = r => `<div class="rm" data-code="${esc(r.code)}"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span>${r.hw ? ' <span class="badge">과제</span>' : ''} 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}<span class="rm-st"></span></div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="rmDel" data-code="${esc(r.code)}" title="서버의 방까지 삭제해요">삭제</button></div>`;
+const stChip = (r, k) => `<span class="badge rst ${k.cls}">${k.t}</span> <b>${r.n}</b>명`;
+// 목록의 방이 지금 어떤 상태인지(대기·진행·끝남, 참가 인원)를 서버에서 읽어 와 채워요. 서버에 없는 방은 목록에서 빼요
+async function fillRoomStatus() {
+  const list = LS.get('qb_rooms', []).slice(0, 8); let gone = 0;
+  for (let i = 0; i < list.length; i += 4) {
+    await Promise.all(list.slice(i, i + 4).map(async r => {
+      try {
+        const info = await withTO(roomInfo(r.code), 10000);
+        if (view !== 'tHome') return;
+        const row = document.querySelector(`.rm[data-code="${r.code}"]`); if (!row) return;
+        if (!info.meta) { forgetRoom(r.code); gone++; row.remove(); return; }
+        const st = row.querySelector('.rm-st'); if (st) st.innerHTML = ' · ' + stChip(info, roomKind(info));
+      } catch (e) {}
+    }));
+    if (view !== 'tHome') return;
+  }
+  if (gone) toast(`서버에 없는 방 ${gone}개를 목록에서 뺐어요`);
+}
+/* ---------- 방 정리: 서버에 있는 방을 모두 보고, 유령방·빈 방을 지워요 ---------- */
+let RM = null;
+async function renderRoomMgr() {
+  detach(); T = null; S = null; view = 'roomMgr'; keepAwake(false);
+  const my = RM = { list: null, busy: false, full: true, msg: '서버에서 방을 찾는 중…' };
+  drawRoomMgr();
+  let codes, full = true;
+  try {
+    const r = await withTO(fetch(`${FIREBASE_CONFIG.databaseURL}/quizboard.json?shallow=true`), 15000);
+    if (!r.ok) throw new Error('http ' + r.status);
+    codes = Object.keys((await r.json()) || {}).filter(k => /^\d{3,6}$/.test(k));
+  } catch (e) { full = false; codes = LS.get('qb_rooms', []).map(r => r.code); }
+  const out = [];
+  for (let i = 0; i < codes.length; i += 6) {
+    const part = await Promise.all(codes.slice(i, i + 6).map(c => withTO(roomInfo(c), 12000).catch(() => null)));
+    if (RM !== my) return;
+    part.forEach(x => { if (x) out.push(x); });
+    my.msg = `방을 살펴보는 중… ${Math.min(codes.length, i + 6)}/${codes.length}`; const m = $('#rm-msg'); if (m) m.textContent = my.msg;
+  }
+  if (RM !== my) return;
+  my.list = out; my.full = full; drawRoomMgr();
+}
+function drawRoomMgr() {
+  if (!RM || view !== 'roomMgr') return;
+  const L = RM.list, rowOf = ({ r, k }) => `<div class="rm" data-code="${esc(r.code)}"><div class="grow"><div class="rm-t">${r.meta ? esc(r.meta.title || '퀴즈') : '(이름 없음 · 찌꺼기 데이터)'}</div><div class="muted rm-s">${r.meta ? `<span class="badge">${esc(MODE_LABEL[r.meta.mode] || '')}</span> ` : ''}코드 <b>${esc(r.code)}</b>${r.meta && r.meta.createdAt ? ' · ' + esc(relDay(r.meta.createdAt)) : ''} · ${stChip(r, k)}</div></div>${r.meta ? `<button class="btn" data-act="openRoom" data-code="${esc(r.code)}">열기</button>` : ''}<button class="btn ghost sm" data-act="rmDelOne" data-code="${esc(r.code)}">삭제</button></div>`;
+  let body;
+  if (!L) body = `<div class="card"><div class="muted" id="rm-msg">${esc(RM.msg)}</div></div>`;
+  else {
+    const all = L.map(r => ({ r, k: roomKind(r) })).sort((a, b) => ((b.r.meta && b.r.meta.createdAt) || 0) - ((a.r.meta && a.r.meta.createdAt) || 0));
+    const bad = all.filter(x => x.k.k === 'ghost' || x.k.k === 'empty'), rest = all.filter(x => !bad.includes(x));
+    body = `<div class="card"><div class="rmhead"><div class="grow muted">${RM.full ? `서버에 방이 모두 <b>${L.length}</b>개 있어요.` : '서버 전체 목록을 읽지 못해서, 이 기기에서 만든 방만 보여요.'}</div><button class="btn ghost sm" data-act="rmRefresh">새로고침</button></div>
+      ${bad.length ? `<button class="btn primary big" data-act="rmClean" ${RM.busy ? 'disabled' : ''}>유령방·빈 방 ${bad.length}개 한꺼번에 정리</button><div class="muted" style="margin-top:8px">유령방 = 이름 없이 찌꺼기만 남은 방 · 빈 방 = 만든 지 3일이 지나도록 아무도 안 들어온 방. 저장된 기록(지난 기록)은 지워지지 않아요.</div>` : '<div class="okline">✓ 정리할 유령방·빈 방이 없어요.</div>'}</div>
+      ${bad.length ? `<div class="card"><h3>정리하면 좋은 방</h3>${bad.map(rowOf).join('')}</div>` : ''}
+      <div class="card"><h3>그 밖의 방</h3>${rest.length ? rest.map(rowOf).join('') : '<div class="muted">없어요.</div>'}</div>`;
+  }
+  app.innerHTML = `<div class="wrap narrow"><div class="topbar"><h2 style="margin:0;flex:1">방 정리</h2><button class="btn ghost" data-act="tHome">← 교사 홈</button></div>${body}</div>`;
 }
 const defaultsE = () => ({ code: null, title: '', mode: 'web', pace: 'sync', input: 'text', grading: 'auto', timeLimit: 0, points: 10, speed: false, combo: false, fun: true, lenient: true, change: true, auto: true, qView: 'all', showRank: true, nSelf: 10, createdAt: 0, rows: [] });
 function fixE() {
@@ -1529,6 +1599,7 @@ async function readFiles(files) {
 const pubQ = (q, meta) => { const info = qInfo(q), web = meta.mode === 'web', hideQ = meta.qView === 'teacher'; return Object.assign({ n: meta.input === 'text' ? info.n : 0, ox: q.type === 'ox', text: web && !hideQ ? q.text : '', choices: q.choices, image: web && !hideQ ? q.image : '' }, meta.paced && q.type === 'mc' && isMultiAns(q.answer) ? { multi: true } : {}); };   // 학생 기기로 보내는 문제 (정답은 빼고)
 async function saveRoom() {
   const err = $('#setup-err'); err.textContent = ''; fixE();
+  if (CREATING) return;
   const self = E.mode === 'self', hw = E.mode === 'web' && E.pace === 'hw';
   let rows = E.rows;
   if (self) { const n = Math.min(100, Math.max(1, parseInt(E.nSelf) || 0)); if (!parseInt(E.nSelf)) return err.textContent = '문제 수를 입력해 주세요.'; rows = Array.from({ length: n }, emptyRow); }
@@ -1539,27 +1610,34 @@ async function saveRoom() {
   const qs = rowsToQs(rows, defPts);
   E.createdAt = E.createdAt || Date.now();
   const meta = Object.assign({ title: (E.title || '').trim() || '퀴즈', mode: E.mode, input: E.input, grading: E.grading, showRank: !!E.showRank, timeLimit: hw ? 0 : Math.max(0, parseInt(E.timeLimit) || 0), points: defPts, speed: !self && !hw && !!E.speed, combo: !self && !!E.combo, fun: !self && !hw && E.fun !== false, lenient: E.lenient !== false, change: !!E.change, auto: !!E.auto, qView: E.mode === 'web' && !hw && E.qView === 'teacher' ? 'teacher' : 'all', total: qs.length, createdAt: E.createdAt }, hw ? { paced: true } : {});
+  const btn = document.querySelector('[data-act="saveRoom"]'), label = btn ? btn.textContent : '';
+  CREATING = true; if (btn) { btn.disabled = true; btn.textContent = E.code ? '저장하는 중…' : '방을 만드는 중…'; }
   try {
     let code = E.code; const isNew = !code;
-    if (isNew) {
-      for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
-      if (!code) return err.textContent = '방 코드를 만들지 못했어요. 다시 시도해 주세요.';
-    }
     const pub = qs.map(q => pubQ(q, meta));
-    const updates = { [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pub };
     // 과제(각자 속도)는 학생 기기에서 바로 채점하니까 정답·해설을 함께 올려 둬요
-    updates[`quizboard/${code}/retryKey`] = hw ? qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points, e: q.explanation || '' })) : null;
-    if (isNew) updates[`quizboard/${code}/state`] = hw ? { q: -1, phase: 'open' } : { q: -1, phase: 'idle' };
-    else if (!!(await db.ref(`quizboard/${code}/meta/paced`).once('value')).val() !== hw) {   // 진행 방식(과제 ↔ 한 문제씩)을 바꾸면 처음 상태로 돌려요
-      if (!confirm('진행 방식을 바꾸면 지금까지의 점수와 제출 기록이 지워져요.\n계속할까요?')) return;
-      Object.assign(updates, { [`quizboard/${code}/state`]: hw ? { q: -1, phase: 'open' } : { q: -1, phase: 'idle' }, [`quizboard/${code}/answers`]: null, [`quizboard/${code}/draft`]: null, [`quizboard/${code}/marks`]: null, [`quizboard/${code}/reveal`]: null });
-      entriesOf((await db.ref(`quizboard/${code}/players`).once('value')).val()).forEach(([id]) => { const b = `quizboard/${code}/players/${id}`; updates[`${b}/scores`] = null; updates[`${b}/oks`] = null; updates[`${b}/cb`] = null; updates[`${b}/score`] = 0; });
+    const retryKey = hw ? qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points, e: q.explanation || '' })) : null;
+    if (isNew) {
+      const node = { meta, questions: pub, state: hw ? { q: -1, phase: 'open' } : { q: -1, phase: 'idle' } }; if (retryKey) node.retryKey = retryKey;
+      code = await createRoom(node);
+      if (!code) { err.textContent = '방 코드를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.'; return; }
+    } else {
+      const updates = { [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pub, [`quizboard/${code}/retryKey`]: retryKey };
+      if (!(await withTO(db.ref(`quizboard/${code}/meta`).once('value'))).exists()) { err.textContent = '이 방은 이미 삭제됐어요. 새 퀴즈로 다시 만들어 주세요.'; forgetRoom(code); return; }   // 지워진 방에 다시 써서 meta만 남는 일이 없도록
+      if (!!(await db.ref(`quizboard/${code}/meta/paced`).once('value')).val() !== hw) {   // 진행 방식(과제 ↔ 한 문제씩)을 바꾸면 처음 상태로 돌려요
+        if (!confirm('진행 방식을 바꾸면 지금까지의 점수와 제출 기록이 지워져요.\n계속할까요?')) return;
+        Object.assign(updates, { [`quizboard/${code}/state`]: hw ? { q: -1, phase: 'open' } : { q: -1, phase: 'idle' }, [`quizboard/${code}/answers`]: null, [`quizboard/${code}/draft`]: null, [`quizboard/${code}/marks`]: null, [`quizboard/${code}/reveal`]: null });
+        entriesOf((await db.ref(`quizboard/${code}/players`).once('value')).val()).forEach(([id]) => { const b = `quizboard/${code}/players/${id}`; updates[`${b}/scores`] = null; updates[`${b}/oks`] = null; updates[`${b}/cb`] = null; updates[`${b}/score`] = 0; });
+      }
+      await withTO(db.ref().update(updates), 15000);
     }
-    await db.ref().update(updates);
     LS.set('qb_room:' + code, { title: meta.title, mode: E.mode, pace: hw ? 'hw' : 'sync', input: E.input, grading: E.grading, timeLimit: meta.timeLimit, points: defPts, speed: E.speed, combo: E.combo, fun: E.fun, lenient: E.lenient !== false, change: E.change, auto: E.auto, qView: E.qView, showRank: E.showRank, nSelf: E.nSelf, createdAt: E.createdAt, rows: self ? [] : E.rows });
     const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: E.createdAt, mode: E.mode, hw }); LS.set('qb_rooms', rooms);
-    openRoom(code);
-  } catch (e) { err.textContent = '저장에 실패했어요. Firebase 규칙(quizboard 경로)을 확인해 주세요.'; }
+    CREATING = false; openRoom(code);
+  } catch (e) {
+    console.error(e);
+    err.textContent = e && e.message === 'offline' ? '인터넷에 연결되어 있지 않아요. 연결을 확인하고 다시 눌러 주세요.' : e && e.message === 'timeout' ? '연결이 느려서 끝내지 못했어요. 다시 눌러 주세요. (방은 반쪽으로 남지 않아요)' : '저장에 실패했어요. Firebase 규칙(quizboard 경로)을 확인해 주세요.';
+  } finally { CREATING = false; const b2 = document.querySelector('[data-act="saveRoom"]'); if (b2 && b2.isConnected) { b2.disabled = false; b2.textContent = label || (E.code ? '저장하기' : '저장하고 퀴즈방 열기'); } }
 }
 
 /* ---------- 교사: 진행 ---------- */
@@ -1582,7 +1660,8 @@ async function openRoom(code) {
       return renderSheetLive();
     }
     const pub = toArr((await db.ref(`quizboard/${code}/questions`).once('value')).val());
-    const local = LS.get('qb_room:' + code, null);
+    let local = LS.get('qb_room:' + code, null);
+    if (local && local.createdAt && meta.createdAt && local.createdAt !== meta.createdAt) { LS.del('qb_room:' + code); local = null; }   // 같은 코드를 쓴 예전 방의 정답이 섞이지 않게
     let rows = local && local.rows && local.rows.length ? local.rows : null;
     if (!rows) {
       rows = rowsFromPub(pub);
@@ -1640,6 +1719,7 @@ function renderLive() {
   listen(R('state'), v => { if (!T) return; T.state = v || { q: -1, phase: 'idle' }; attachQ(); updateLive(); });
   listen(R('reveal'), v => { if (!T) return; T.rv = v || {}; updateLive(); });
   listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
+  watchGone();
   tick = setInterval(teacherTick, 250);
 }
 // 학생 수가 많아도 화면을 너무 자주 다시 그리지 않도록 0.25초에 한 번만 갱신해요
@@ -1925,6 +2005,7 @@ function renderSelfLive() {
   const R = p => db.ref(`quizboard/${T.code}/${p}`);
   listen(R('state'), v => { if (!T) return; T.state = v || { q: -1, phase: 'open' }; updateLive(); });
   listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
+  watchGone();
   tick = setInterval(teacherTick, 250);
 }
 function drawSelfLive() {
@@ -1953,6 +2034,65 @@ async function guarded(fn) {
   clearTimeout(to); my.busy = false;
 }
 const baseRef = () => db.ref(`quizboard/${T.code}`);
+/* ---------- 방 만들기·지우기 (유령방·충돌 방지) ---------- */
+const withTO = (p, ms) => { let to; return Promise.race([p, new Promise((_, rej) => { to = setTimeout(() => rej(new Error('timeout')), ms || 12000); })]).finally(() => clearTimeout(to)); };
+let CREATING = false;   // 만드는 중에 또 누르면 방이 두 개 생기니까 한 번에 하나만
+async function whenOnline(ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { try { if ((await db.ref('.info/connected').once('value')).val() === true) return true; } catch (e) {} await new Promise(r => setTimeout(r, 400)); }
+  return false;
+}
+// 방은 meta·문제·상태를 transaction 한 번으로 "통째로" 만들어요.
+//  · 같은 코드가 이미 있거나, 다른 기기에서 동시에 만든 방과 겹치면 그 코드는 건너뛰어요
+//  · 지워진 방에 늦게 도착한 찌꺼기가 남은 코드도 건너뛰어요 (새 방에 예전 답이 섞이지 않게)
+//  · 만드는 도중에 끊겨도 meta만 있는 반쪽짜리 방(유령방)이 생기지 않아요
+async function createRoom(node) {
+  if (!(await whenOnline(5000))) throw new Error('offline');
+  for (let i = 0; i < 40; i++) {
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    if ((await withTO(db.ref(`quizboard/${code}/meta`).once('value'))).exists()) continue;
+    let late = false;
+    const p = db.ref(`quizboard/${code}`).transaction(cur => cur === null ? node : undefined, undefined, false);
+    p.then(r => { if (late && r.committed) db.ref(`quizboard/${code}`).remove().catch(() => {}); }, () => {});   // 시간 안에 못 끝났다가 나중에 만들어진 방은 바로 지워요
+    let r; try { r = await withTO(p, 15000); } catch (e) { late = true; throw e; }
+    if (r.committed) return code;
+  }
+  return null;
+}
+function forgetRoom(code) { LS.del('qb_room:' + code); LS.set('qb_rooms', LS.get('qb_rooms', []).filter(r => r.code !== code)); }
+async function removeRoom(code) { await withTO(db.ref(`quizboard/${code}`).remove()); forgetRoom(code); }
+// 방 한 개의 현재 모습 (목록·방 정리에서 써요). meta가 없으면 이름 없이 찌꺼기만 남은 "유령방"이에요
+async function roomInfo(code) {
+  const R = p => db.ref(`quizboard/${code}/${p}`);
+  const [m, st, pl] = await Promise.all([R('meta').once('value'), R('state').once('value'), R('players').once('value')]);
+  const meta = m.val(), state = st.val(), pls = namedPlayers(pl.val());
+  return { code, meta, state, n: entriesOf(pls).filter(([, p]) => !p.left).length, nAll: Object.keys(pls).length };
+}
+const EMPTY_AGE = 3 * 24 * 3600 * 1000;   // 주말을 끼고 준비한 방이 지워지지 않게 3일
+function roomKind(r) {
+  if (!r.meta) return { k: 'ghost', t: '유령방', cls: 'bad' };
+  const fin = r.state && r.state.phase === 'finished';
+  if (fin) return { k: 'done', t: '끝남', cls: '' };
+  if (!r.nAll && Date.now() - (r.meta.createdAt || 0) > EMPTY_AGE) return { k: 'empty', t: '빈 방', cls: 'warn' };
+  const ph = r.state && r.state.phase;
+  if (r.meta.paced || (r.meta.mode === 'sheet' && r.meta.homework)) return { k: 'live', t: '과제 받는 중', cls: 'ok' };
+  if (!ph || ph === 'idle') return { k: 'wait', t: '대기 중', cls: '' };
+  return { k: 'live', t: '진행 중', cls: 'ok' };
+}
+// 방이 서버에서 사라지면(다른 기기에서 지웠을 때) 열려 있던 교사 화면이 멈춰서 다시 써 넣지 않게 홈으로 돌아가요
+function watchGone() {
+  const my = T;
+  listen(db.ref(`quizboard/${my.code}/meta`), v => {
+    if (T !== my || v) return;
+    my.gone = true; forgetRoom(my.code); toast('이 방은 삭제됐어요'); renderTHome();
+  });
+}
+// 같은 방 코드를 새 방이 다시 쓰면, 이 기기에 남은 예전 방의 임시 답이 섞이지 않게 비워요
+function purgeStaleLocal(code, meta) {
+  const sig = String(meta.createdAt || 0), k = 'qb_sig:' + code, old = LS.get(k, null);
+  if (old !== null && old !== sig) { try { Object.keys(localStorage).forEach(x => { if (x.startsWith(`qb_loc:${code}:`) || x.startsWith(`qb_pc:${code}:`) || x.startsWith(`qb_sh:${code}:`)) localStorage.removeItem(x); }); } catch (e) {} }
+  if (old !== sig) LS.set(k, sig);
+}
 async function startQ(i) {
   const t = now(), lim = T.meta.timeLimit || 0, u = {}, players = await freshPlayers();
   u[`answers/${i}`] = null; u[`draft/${i}`] = null; u[`marks/${i}`] = null; u[`reveal/${i}`] = null;
@@ -2295,7 +2435,7 @@ const A = {
     if (S) {
       if (!confirm('정말 나갈까요?\n나가면 참가자 명단에서 빠져요. (같은 이름으로 다시 입장하면 점수가 이어져요)')) return;
       const { code, pid } = S; LS.del('quizsess'); detach(); S = null;
-      try { await db.ref(`quizboard/${code}/players/${pid}`).update({ left: true, on: false }); } catch (e) {}
+      try { if ((await withTO(db.ref(`quizboard/${code}/meta`).once('value'), 6000)).exists()) await db.ref(`quizboard/${code}/players/${pid}`).update({ left: true, on: false }); } catch (e) {}   // 지워진 방에는 다시 쓰지 않아요
     } else LS.del('quizsess');
     renderHome();
   },
@@ -2303,7 +2443,37 @@ const A = {
   newRoom() { E = defaultsE(); renderSetup(); },
   openRoom(el) { openRoom(el.dataset.code); },
   openByCode() { const c = ($('#open-code').value || '').trim(); if (!/^\d{3,6}$/.test(c)) return toast('방 코드를 숫자로 입력해 주세요'); openRoom(c); },
-  delLocal(el) { if (!confirm('이 기기 목록에서만 지워요. (서버의 방은 그대로예요)')) return; LS.set('qb_rooms', LS.get('qb_rooms', []).filter(r => r.code !== el.dataset.code)); LS.del('qb_room:' + el.dataset.code); renderTHome(); },
+  async rmDel(el) {   // 목록의 "삭제": 서버의 방까지 지워요 (목록에서만 지우면 서버에 방이 남아 유령방이 돼요)
+    const code = el.dataset.code; if (el.disabled) return; el.disabled = true;
+    try {
+      const info = await withTO(roomInfo(code), 10000), title = (info.meta && info.meta.title) || (LS.get('qb_rooms', []).find(r => r.code === code) || {}).title || code;
+      if (info.meta) {
+        const fin = info.state && info.state.phase === 'finished';
+        const msg = !info.nAll ? `'${title}' 방을 삭제할까요?\n(아직 아무도 들어오지 않았어요)` : fin ? `'${title}' 방을 삭제할까요?\n저장된 기록은 "지난 기록"에 그대로 남아요.` : `'${title}' 방은 아직 끝내지 않았어요.\n지금 삭제하면 학생 ${info.nAll}명의 답이 사라지고 기록도 저장되지 않아요.\n그래도 삭제할까요?`;
+        if (!confirm(msg)) { el.disabled = false; return; }
+      }
+      await removeRoom(code); toast('방을 삭제했어요'); if (view === 'tHome') renderTHome();
+    } catch (e) { console.error(e); toast('삭제하지 못했어요. 연결을 확인해 주세요.'); el.disabled = false; }
+  },
+  roomMgr() { renderRoomMgr(); },
+  rmRefresh() { renderRoomMgr(); },
+  async rmDelOne(el) {
+    const code = el.dataset.code; if (!RM || RM.busy || el.disabled) return; const r = RM.list && RM.list.find(x => x.code === code); if (!r) return;
+    const k = roomKind(r);
+    if (r.meta && k.k !== 'empty' && !confirm(k.k === 'done' ? `'${r.meta.title}' 방을 삭제할까요?\n저장된 기록은 "지난 기록"에 그대로 남아요.` : `'${r.meta.title}' 방은 지금 ${k.t}이에요. 참가 ${r.nAll}명의 답이 사라지고 기록도 저장되지 않아요.\n그래도 삭제할까요?`)) return;
+    el.disabled = true;
+    try { await removeRoom(code); RM.list = RM.list.filter(x => x.code !== code); toast('방을 삭제했어요'); drawRoomMgr(); } catch (e) { console.error(e); toast('삭제하지 못했어요. 연결을 확인해 주세요.'); el.disabled = false; }
+  },
+  async rmClean() {
+    if (!RM || !RM.list || RM.busy) return;
+    const bad = RM.list.filter(r => { const k = roomKind(r).k; return k === 'ghost' || k === 'empty'; });
+    if (!bad.length) return toast('정리할 방이 없어요');
+    const g = bad.filter(r => !r.meta).length;
+    if (!confirm(`유령방 ${g}개, 빈 방 ${bad.length - g}개를 지울까요?\n(빈 방 = 만든 지 3일이 지나도록 아무도 들어오지 않은 방이에요. 저장된 기록은 그대로 남아요.)`)) return;
+    RM.busy = true; drawRoomMgr(); let n = 0;
+    for (const r of bad) { try { await removeRoom(r.code); n++; if (RM) RM.list = RM.list.filter(x => x.code !== r.code); } catch (e) {} }
+    if (RM) RM.busy = false; toast(`${n}개를 정리했어요`); drawRoomMgr();
+  },
   dlTemplate() { XLSX.writeFile(makeWB(SAMPLE, true), '퀴즈_정답_양식.xlsx'); },
   dlQuestions() { if (!E.rows.length) return toast('저장할 문제가 없어요'); XLSX.writeFile(makeWB(E.rows, false), `${fname(E.title)}_문제.xlsx`); },
   addRow() { E.rows.push(emptyRow()); rerender(); },
@@ -2365,7 +2535,8 @@ const A = {
     const id = el.dataset.id;
     try { await db.ref().update({ [`quizboard/_sheets/${id}`]: null, [`quizboard/_sheetidx/${id}`]: null }); toast('삭제했어요'); renderSheets(); } catch (e) { toast('삭제하지 못했어요'); }
   },
-  shSave() { saveSheet(); },
+  shSave() { saveSheet(false); },
+  shGo() { saveSheet(true); },
   shMove(el) { const i = +el.dataset.i, j = i + +el.dataset.d, p = E.newPages; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; E.spansBad = true; renderSheetEdit(); },
   shDelPage(el) { E.newPages.splice(+el.dataset.i, 1); E.spansBad = true; renderSheetEdit(); },
   shStart() { guarded(async () => { const t = now(), lim = T.meta.timeLimit || 0; await baseRef().update({ sheetAns: null, sheetKey: null, state: { q: 0, phase: 'open', startedAt: t, endsAt: lim ? t + lim * 1000 : null } }); }); },
@@ -2376,17 +2547,18 @@ const A = {
   },
   shResave() { guarded(saveRecord); },
   shotNew() {
+    if (CREATING) return;
     const title = prompt('외부 평가 결과를 받을 방 이름을 입력하세요.\n(예: 카훗 4단원 퀴즈)', ''); if (title === null) return;
     (async () => {
+      CREATING = true;
       try {
-        let code = null;
-        for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
-        if (!code) return toast('방 코드를 만들지 못했어요');
         const meta = { title: title.trim() || '외부 평가 결과', mode: 'shot', input: 'text', grading: 'auto', showRank: true, pubRank: true, createdAt: Date.now(), total: 0 };
-        await db.ref().update({ [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/state`]: { q: 0, phase: 'open', startedAt: now() } });
+        const code = await createRoom({ meta, state: { q: 0, phase: 'open', startedAt: now() } });
+        if (!code) return toast('방 코드를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요');
         const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: meta.createdAt, mode: 'shot' }); LS.set('qb_rooms', rooms);
-        openRoom(code);
-      } catch (e) { console.error(e); toast('방을 만들지 못했어요. 연결을 확인해 주세요.'); }
+        CREATING = false; openRoom(code);
+      } catch (e) { console.error(e); toast(e && e.message === 'offline' ? '인터넷 연결을 확인해 주세요' : '방을 만들지 못했어요. 연결을 확인해 주세요.'); }
+      finally { CREATING = false; }
     })();
   },
   shotClose() { if (!confirm('접수를 끝내고 점수·순위를 기록으로 저장할까요?')) return; guarded(async () => { await baseRef().child('state').update({ phase: 'finished' }); await saveRecord(); }); },
@@ -2496,8 +2668,9 @@ const A = {
   },
   async delRoom() {
     if (!confirm(T.state && T.state.phase === 'finished' ? '이 방(실시간 데이터)을 삭제할까요?\n저장된 기록은 "지난 기록"에 그대로 남아요.' : '이 방을 완전히 삭제할까요? 학생 기록도 모두 사라져요.\n(퀴즈 끝내기로 저장하지 않으면 결과가 남지 않아요)')) return;
-    await baseRef().remove(); LS.del('qb_room:' + T.code);
-    LS.set('qb_rooms', LS.get('qb_rooms', []).filter(r => r.code !== T.code)); renderTHome();
+    const code = T.code; T.gone = true; detach();   // 먼저 화면의 구독·타이머를 끊어야, 지운 방에 다시 써 넣는 일이 없어요
+    try { await removeRoom(code); toast('방을 삭제했어요'); } catch (e) { console.error(e); toast('삭제하지 못했어요. 연결을 확인해 주세요.'); }
+    renderTHome();
   },
   kickSh(el) {   // 평가지 방: 유령·중복 접속 학생을 지워요 (그 학생의 제출·점수도 함께)
     const id = el.dataset.id, p = T.players[id]; if (!p) return;
@@ -2569,6 +2742,10 @@ document.addEventListener('toggle', e => {   // ⋯ 메뉴가 화면 밖으로 �
   if (r.left < 8) { m.style.right = 'auto'; m.style.left = '0px'; r = m.getBoundingClientRect(); }
   if (r.right > W - 8) { const cur = parseFloat(m.style.left) || 0; m.style.right = 'auto'; m.style.left = (cur - (r.right - (W - 8))) + 'px'; }
 }, true);
+document.addEventListener('dragover', e => { if (view !== 'sheetEdit') return; e.preventDefault(); const z = $('#sh-dz'); if (z) z.classList.add('on'); });
+document.addEventListener('dragleave', e => { const z = $('#sh-dz'); if (z && !e.relatedTarget) z.classList.remove('on'); });
+document.addEventListener('drop', e => { if (view !== 'sheetEdit') return; e.preventDefault(); const z = $('#sh-dz'); if (z) z.classList.remove('on'); addSheetFiles(e.dataTransfer && e.dataTransfer.files); });
+document.addEventListener('click', e => { const sm = e.target.closest && e.target.closest('.shdet > summary'); if (sm && E) E.detOpen = !sm.parentNode.open; });
 document.addEventListener('paste', e => {   // 평가지 올리기 화면에서 캡처한 그림을 붙여넣어요
   if (view !== 'sheetEdit') return;
   const fs = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => /^image\//.test(f.type));
@@ -2640,9 +2817,11 @@ function imgToPage(file) {
 }
 async function addSheetFiles(files) {
   if (!E || !E.sheet) return;
-  const arr = Array.from(files || []); if (!arr.length) return;
+  const all0 = Array.from(files || []); if (!all0.length) return;
+  const isX = f => /\.(xlsx|xls|csv)$/i.test(f.name), xl = all0.filter(isX), arr = all0.filter(f => !isX(f));
   const say = t => { const e = $('#sh-prog'); if (e) e.textContent = t; };
   say('변환하는 중…');
+  if (!E.title) { const f0 = arr.find(f => /\.pdf$/i.test(f.name)) || all0[0]; if (f0) E.title = unitName(f0.name); }
   try {
     for (const f of arr) {
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) { const pg = await pdfToPages(f, (i, n) => say(`${f.name} 변환 중… ${i}/${n}쪽`)); (E.spans = E.spans || []).push({ name: f.name, start: (E.newPages || []).length, n: pg.length }); E.newPages = (E.newPages || []).concat(pg); }
@@ -2653,6 +2832,7 @@ async function addSheetFiles(files) {
     if ((E.newPages || []).length > 30) { E.newPages.length = 30; E.spansBad = true; toast('평가지는 최대 30쪽까지 올릴 수 있어요'); }
   } catch (e) { console.error(e); toast('파일을 변환하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'); }
   if (E && E.sheet) renderSheetEdit();
+  if (xl.length && E && E.sheet) { if (xl.length > 1) await readFiles(xl); else readFile(xl[0]); }
 }
 
 /* ---------- 교사: 보관함 ---------- */
@@ -2669,21 +2849,25 @@ async function renderSheets() {
 }
 function renderSheetEdit() {
   detach(); view = 'sheetEdit';
-  const pages = E.newPages || [], kb = Math.round(pages.reduce((t, d) => t + d.length * .75, 0) / 1024);
-  app.innerHTML = `<div class="wrap">
-  <div class="topbar"><h2 style="margin:0;flex:1">${E.sid ? '평가지 수정' : '평가지 올리기'}</h2><button class="btn ghost" data-act="shLib">취소</button></div>
-  <div class="card"><h3>① 평가지 이름</h3><input type="text" data-scope="set" data-f="title" value="${esc(E.title)}" placeholder="예: 5학년 사회 단원평가 (1)"></div>
-  <div class="card"><h3>② 평가지 파일</h3>
-    <input type="file" id="sheetfile" accept=".pdf,image/*" multiple data-change="sheetfile">
-    <div class="note">PDF나 그림을 올려요. 한글(hwp)은 "PDF로 저장"해서 올리면 돼요. 캡처한 그림은 Ctrl+V로 붙여넣어도 돼요.</div>
+  const pages = E.newPages || [], kb = Math.round(pages.reduce((t, d) => t + d.length * .75, 0) / 1024), np = pages.length || E.np || 0, nq = E.rows.length, nb = E.rows.filter(r => r.pg).length;
+  const open = !!E.detOpen;
+  app.innerHTML = `<div class="wrap" style="max-width:1100px">
+  <div class="topbar"><h2 style="margin:0;flex:1">${E.sid ? '평가지 수정' : '평가지로 시작'}</h2><button class="btn ghost" data-act="shLib">저장해 둔 평가지</button><button class="btn ghost" data-act="tHome">← 교사 홈</button></div>
+  <div class="card">
+    <label class="dz" id="sh-dz" for="sheetfile"><b>${np ? '파일 더 추가하기' : '평가지 파일을 끌어다 놓거나 눌러서 고르세요'}</b><span>PDF·그림과 답칸 엑셀을 한꺼번에 골라도 돼요 · 캡처는 Ctrl+V</span></label>
+    <input type="file" id="sheetfile" accept=".pdf,image/*,.xlsx,.xls,.csv" multiple data-change="sheetfile" hidden>
     <div id="sh-prog" class="muted"></div>
+    <div class="shstat"><span class="${np ? 'ok' : ''}">${np ? '✓' : '·'} 평가지 ${np ? np + '쪽' : '아직 없어요'}${pages.length && kb ? ' · 약 ' + kb + 'KB' : ''}</span><span class="${nq ? 'ok' : ''}">${nq ? '✓' : '·'} 정답·칸 ${nq ? nq + '문항' + (nb ? ' · 칸 ' + nb + '개' : '') : '엑셀을 올리면 자동으로 채워져요 (직접 입력도 가능)'}</span></div>
+    ${kb > 9000 ? '<div class="err">용량이 커요. 쪽 수를 줄여 주세요</div>' : ''}
     ${E.sid && !pages.length ? `<div class="kv">현재 <b>${E.np}쪽</b>이 저장되어 있어요. 새 파일을 올리면 <b>교체</b>돼요.</div>` : ''}
-    ${pages.length ? `<div class="kv"><b>${pages.length}쪽</b> · 약 ${kb}KB ${kb > 9000 ? '<span class="err">용량이 커요. 쪽 수를 줄여 주세요</span>' : ''}</div><div class="shthumbs">${pages.map((d, i) => `<div class="shth"><img src="${d}" alt=""><div class="row" style="justify-content:center;gap:4px"><button class="btn sm" data-act="shMove" data-i="${i}" data-d="-1">◀</button><b>${i + 1}</b><button class="btn sm" data-act="shMove" data-i="${i}" data-d="1">▶</button><button class="btn sm danger" data-act="shDelPage" data-i="${i}">✕</button></div></div>`).join('')}</div>` : ''}
+    ${pages.length ? `<div class="shthumbs">${pages.map((d, i) => `<div class="shth"><img src="${d}" alt=""><div class="row" style="justify-content:center;gap:4px"><button class="btn sm" data-act="shMove" data-i="${i}" data-d="-1">◀</button><b>${i + 1}</b><button class="btn sm" data-act="shMove" data-i="${i}" data-d="1">▶</button><button class="btn sm danger" data-act="shDelPage" data-i="${i}">✕</button></div></div>`).join('')}</div>` : ''}
+    <label style="margin-top:18px">이름</label><input type="text" data-scope="set" data-f="title" value="${esc(E.title)}" placeholder="예: 5학년 사회 단원평가 (1)">
   </div>
-  <div class="card"><h3>③ 번호별 유형 · 정답</h3><div class="note">평가지에 문제가 있으니 번호·유형·정답·배점만 정하면 돼요.</div>${qTableHTML()}</div>
-  ${bxCardHTML()}
-  <button class="btn big" data-act="shPreviewEdit">미리보기</button>
-  <button class="btn primary big" data-act="shSave">저장하기</button><div id="setup-err" class="err"></div></div>`;
+  <details class="card shdet"${open ? ' open' : ''}><summary>번호별 정답 · 답칸 ${nq ? '확인하고 고치기' : '직접 입력하기 (엑셀이 없을 때)'}</summary>
+    <div class="note" style="margin:10px 0">번호·유형·정답·배점을 정해요. 엑셀을 올렸다면 이미 채워져 있어요.</div>${qTableHTML()}
+    ${bxCardHTML()}</details>
+  <div class="row" style="gap:12px;margin-top:8px"><button class="btn primary big grow" data-act="shGo">바로 시작하기</button><button class="btn big" style="width:auto" data-act="shPreviewEdit">미리보기</button><button class="btn big" style="width:auto" data-act="shSave">저장만 하기</button></div>
+  <div id="setup-err" class="err"></div></div>`;
   bxUpdateUI();
 }
 
@@ -2812,25 +2996,30 @@ document.addEventListener('pointerup', e => {
   r.bx = rd(g.x); r.by = rd(g.y); r.bw = rd(g.w); r.bh = rd(g.h);
   bxUpdateUI();
 });
-async function saveSheet() {
+async function saveSheet(go) {
   const err = $('#setup-err'); err.textContent = '';
   const rows = E.rows, pages = E.newPages || [];
-  if (!rows.length) return err.textContent = '문제 번호를 한 개 이상 만들어 주세요.';
-  const bad = rows.findIndex(r => rowType(r) !== 'essay' && !String(r.answer || '').trim()); if (bad >= 0) return err.textContent = `${bad + 1}번 정답이 비어 있어요. (서술형은 비워도 돼요)`;
+  const showDet = () => { E.detOpen = true; const d = document.querySelector('.shdet'); if (d) d.open = true; };
+  if (!rows.length) { showDet(); return err.textContent = '엑셀을 올리거나, 아래 표에서 문제 번호를 한 개 이상 만들어 주세요.'; }
+  const bad = rows.findIndex(r => rowType(r) !== 'essay' && !String(r.answer || '').trim()); if (bad >= 0) { showDet(); return err.textContent = `${bad + 1}번 정답이 비어 있어요. (서술형은 비워도 돼요)`; }
   if (!E.sid && !pages.length) return err.textContent = '평가지 파일(PDF·그림)을 올려 주세요.';
-  const btn = document.querySelector('[data-act="shSave"]'); if (btn) btn.disabled = true;
+  const btn = document.querySelector(go ? '[data-act="shGo"]' : '[data-act="shSave"]'); if (btn) btn.disabled = true;
+  let sid = null, fresh = false;
   try {
-    const sid = E.sid || db.ref('quizboard/_sheetidx').push().key, base = `quizboard/_sheets/${sid}`;
-    if (pages.length) {
-      await db.ref(`${base}/pages`).remove();
+    sid = E.sid || db.ref('quizboard/_sheetidx').push().key; const base = `quizboard/_sheets/${sid}`; fresh = !E.sid;
+    if (pages.length) {   // 먼저 지우지 않고 덮어써요: 올리다 끊겨도 평가지가 텅 비지 않아요
       for (let i = 0; i < pages.length; i++) { if (btn) btn.textContent = `업로드 중… ${i + 1}/${pages.length}쪽`; await db.ref(`${base}/pages/${i}`).set(pages[i]); }
     }
     const qs = rowsToQs(rows, 10);
     const key = rows.map((r, i) => ({ type: qs[i].type, choicesStr: qs[i].type === 'mc' ? String(r.choicesStr || '') : '', nChoices: qs[i].type === 'mc' ? String(r.nChoices || '') : '', answer: qs[i].answer, points: String(r.points || ''), explanation: String(r.explanation || ''), pg: String(r.pg || ''), bx: String(r.bx ?? ''), by: String(r.by ?? ''), bw: String(r.bw ?? ''), bh: String(r.bh ?? ''), lb: String(r.lb || ''), unit: String(r.unit || '') }));
     const np = pages.length || E.np, kb = pages.length ? Math.round(pages.reduce((t, d) => t + d.length * .75, 0) / 1024) : (E.kb || 0);
-    await db.ref().update({ [`${base}/key`]: key, [`quizboard/_sheetidx/${sid}`]: { title: (E.title || '').trim() || '평가지', np, nq: rows.length, at: Date.now(), date: ymd(new Date()), kb } });
+    const fin = { [`${base}/key`]: key, [`quizboard/_sheetidx/${sid}`]: { title: (E.title || '').trim() || '평가지', np, nq: rows.length, at: Date.now(), date: ymd(new Date()), kb } };
+    if (pages.length) for (let i = pages.length; i < (E.np || 0); i++) fin[`${base}/pages/${i}`] = null;   // 쪽이 줄었으면 남는 쪽만 정리
+    await db.ref().update(fin);
+    if (go) { toast('저장했어요 — 퀴즈방을 열어요'); await sheetRoomOpen(sid); if (view === 'sheetEdit') renderSheets(); return; }
     toast('평가지를 저장했어요'); renderSheets();
-  } catch (e) { console.error(e); err.textContent = '저장에 실패했어요. 연결과 Firebase 규칙을 확인해 주세요.'; if (btn) { btn.disabled = false; btn.textContent = '저장하기'; } }
+  } catch (e) { console.error(e); if (fresh && sid) db.ref(`quizboard/_sheets/${sid}`).remove().catch(() => {});   // 새 평가지가 반쯤 올라간 채 남지 않게
+    err.textContent = '저장에 실패했어요. 연결과 Firebase 규칙을 확인해 주세요.'; if (btn) { btn.disabled = false; btn.textContent = go ? '바로 시작하기' : '저장만 하기'; } }
 }
 async function sheetEditOpen(sid) {
   try {
@@ -2874,22 +3063,22 @@ function sheetModeDialog(v) {   // 퀴즈를 열 때: 결과 방식 · 제한시
   });
 }
 async function sheetRoomOpen(sid) {
+  if (CREATING) return; CREATING = true;
   try {
     const v = (await db.ref(`quizboard/_sheetidx/${sid}`).once('value')).val(); if (!v) return toast('평가지를 찾지 못했어요');
     const opt = await sheetModeDialog(v); if (!opt) return;
+    toast('퀴즈방을 만드는 중…');
     const rmode = opt.rmode, retry = rmode !== 'once', minRaw = opt.min, pub = opt.pub;
     const key = toArr((await db.ref(`quizboard/_sheets/${sid}/key`).once('value')).val()), qs = rowsToQs(key, 10);
-    let code = null;
-    for (let i = 0; i < 12; i++) { const c = String(Math.floor(1000 + Math.random() * 9000)); if (!(await db.ref(`quizboard/${c}/meta`).once('value')).exists()) { code = c; break; } }
-    if (!code) return toast('방 코드를 만들지 못했어요');
     const meta = { title: v.title, mode: 'sheet', sheetId: sid, np: v.np, input: 'text', grading: 'auto', showRank: true, pubRank: pub, timeLimit: opt.hw ? 0 : Math.max(0, Math.round((parseFloat(minRaw) || 0) * 60)), points: 10, speed: false, lenient: true, change: true, auto: true, total: qs.length, createdAt: Date.now(), showAns: opt.showAns, retry, rmode, homework: !!opt.hw };
     const pubQ = qs.map(q => ({ n: qInfo(q).n, ox: q.type === 'ox', essay: q.type === 'essay', multi: q.type === 'mc' && isMultiAns(q.answer), text: '', choices: q.type === 'mc' ? q.choices : [], image: '', box: q.box || null, lb: q.label || '', u: q.unit || '' }));
-    const upd = {};
-    upd[`quizboard/${code}/retryKey`] = qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points }));   // 제출하면 학생 기기에서 바로 채점하려고 정답을 함께 둬요 (재도전·평가 공통)
-    await db.ref().update({ ...upd, [`quizboard/${code}/meta`]: meta, [`quizboard/${code}/questions`]: pubQ, [`quizboard/${code}/state`]: opt.hw ? { q: 0, phase: 'open', startedAt: Date.now(), endsAt: null } : { q: -1, phase: 'idle' } });
+    const retryKey = qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points }));   // 제출하면 학생 기기에서 바로 채점하려고 정답을 함께 둬요 (재도전·평가 공통)
+    const code = await createRoom({ retryKey, meta, questions: pubQ, state: opt.hw ? { q: 0, phase: 'open', startedAt: Date.now(), endsAt: null } : { q: -1, phase: 'idle' } });
+    if (!code) return toast('방 코드를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요');
     const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: meta.createdAt, mode: 'sheet' }); LS.set('qb_rooms', rooms);
-    openRoom(code);
-  } catch (e) { console.error(e); toast('퀴즈방을 만들지 못했어요'); }
+    CREATING = false; openRoom(code);
+  } catch (e) { console.error(e); toast(e && e.message === 'offline' ? '인터넷 연결을 확인해 주세요' : '퀴즈방을 만들지 못했어요'); }
+  finally { CREATING = false; }
 }
 
 /* ---------- 교사: 진행 ---------- */
@@ -2908,6 +3097,7 @@ function renderSheetLive() {
   const R = p => db.ref(`quizboard/${T.code}/${p}`);
   listen(R('state'), v => { if (!T) return; T.state = v || { q: -1, phase: 'idle' }; updateLive(); });
   listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
+  watchGone();
   listen(R('sheetAns'), v => { if (!T) return; T.sans = v || {}; updateLive(); });
   tick = setInterval(teacherTick, 250);
 }
@@ -3378,6 +3568,7 @@ function renderShotLive() {
   const R = p => db.ref(`quizboard/${T.code}/${p}`);
   listen(R('state'), v => { if (!T) return; T.state = v || { q: 0, phase: 'open' }; updateLive(); });
   listen(R('players'), v => { if (!T) return; T.players = cleanPlayers(v); updateLive(); });
+  watchGone();
   listen(R('shots'), v => { if (!T) return; T.shots = shotsClean(v); updateLive(); });
 }
 async function shotEdit(el) {   // 교사가 점수·순위를 직접 고쳐요
