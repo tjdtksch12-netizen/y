@@ -568,6 +568,19 @@ textarea.shinl.sh-in{min-width:0;min-height:0;flex:none;resize:none}
 .badge.rst.bad{background:var(--badbg);color:var(--badfg)}
 .okline{font-size:18px;font-weight:700;color:var(--okfg)}
 .rm .btn:disabled{opacity:.5}
+
+/* ===== 학생이 낸 평가지 보기 · 결과 모으기 ===== */
+.shv-bg{align-items:flex-start;padding:max(14px,2vh) 14px}
+.shv{width:min(1180px,100%);background:#f5f4ef;border-radius:22px;box-shadow:0 24px 70px rgba(14,30,26,.35)}
+.shv-h{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;background:#fff;border-bottom:1px solid var(--line);border-radius:22px 22px 0 0}
+.shv-h .grow{min-width:190px}.shv-nm{font-size:28px;line-height:1.2}
+.shv-h select{width:auto;min-height:0;padding:9px 12px;font-size:18px}
+.shv-b{padding:16px 20px 24px}
+.shv .shpg{overflow:hidden}.shv .shpg img{cursor:default}
+.shv .shrv{background:rgba(255,246,190,.55);border:2px solid #f59e0b;color:#1d4ed8}
+.shv .shrv.empty{background:rgba(255,255,255,.2);border:1.5px dashed #cbd5e1}
+.shv .shrv.ok{background:rgba(220,252,231,.85);border-color:#16a34a;color:#15803d}.shv .shrv.bad{background:rgba(255,228,230,.9);border-color:#e11d48;color:#be123c}
+.chipbtn{all:unset;cursor:pointer;font:inherit}.chipbtn:hover{text-decoration:underline}.chipbtn:focus-visible{outline:3px solid rgba(15,107,92,.45);border-radius:6px}
 </style>
 </head>
 <body>
@@ -626,7 +639,7 @@ const RMODES = {
   once: { ic: 'lock', t: '한 번만 제출하기', tag: '점수 공개 · 재도전 없음', d: '제출하면 점수만 바로 보이고 다시 낼 수 없어요. 문제별 결과는 평가를 끝낸 뒤 보여요.' }
 };
 const rmOf = m => m && m.rmode ? m.rmode : (m && m.retry ? 'retry' : 'eval');   // eval: 예전에 만든 방(한 번 제출, 문제별 결과 바로 공개)
-const rmTag = m => { const r = RMODES[rmOf(m)]; return r ? r.tag : '한 번 제출'; };
+const rmTag = m => { if (m && m.collect) return '결과 모으기'; const r = RMODES[rmOf(m)]; return r ? r.tag : '한 번 제출'; };
 const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
@@ -642,7 +655,7 @@ try {
 const now = () => Date.now() + offset;
 
 function detach() {
-  unsubs.forEach(f => f()); unsubs = []; clearInterval(tick); tick = null; document.body.classList.remove('noscroll');
+  unsubs.forEach(f => f()); unsubs = []; clearInterval(tick); tick = null; document.body.classList.remove('noscroll'); if (SHV) shvClose();
   if (T && T.qUn) { T.qUn.forEach(f => f()); T.qUn = []; T.curQ = -2; }
   if (S && S.qUnsubs) { S.qUnsubs.forEach(f => f()); S.qUnsubs = []; }
 }
@@ -1215,7 +1228,7 @@ function refreshDyn() {
   const m = S.meta, st = S.state;
   const list = listOf(S.players, m.showRank), me = list.find(r => r.id === S.pid);
   const anyScore = list.some(r => r.score > 0);
-  const chip = $('#s-chip'); if (chip) chip.textContent = me ? (m.mode === 'sheet' ? (m.pubRank && anyScore ? `${me.score || 0}점 · ${me.rank}위` : `${me.score || 0}점`) : m.showRank ? (anyScore ? `${me.score}점 · ${me.rank}위` : `${me.score}점`) : `정답 ${me.ok}개`) : '';
+  const chip = $('#s-chip'); if (chip) chip.textContent = me ? (m.mode === 'sheet' ? (m.collect ? (S.sh && S.sh.sub ? '제출함 ✓' : '') : m.pubRank && anyScore ? `${me.score || 0}점 · ${me.rank}위` : `${me.score || 0}점`) : m.showRank ? (anyScore ? `${me.score}점 · ${me.rank}위` : `${me.score}점`) : `정답 ${me.ok}개`) : '';
   const bd = $('#s-board');
   if (bd) bd.innerHTML = m.showRank ? boardHTML(list, { limit: st && st.phase === 'finished' ? 10 : 5, me: S.pid }) : (me ? `<div class="kv">정답 <b>${me.ok}개</b> · 채점한 문제 ${doneCount(S.players[S.pid])}개</div>` : '');
   const fin = $('#s-final'); if (fin && me) fin.innerHTML = m.showRank ? (anyScore ? `내 순위 <b>${me.rank}위</b> · <b>${me.score}점</b> · 정답 ${me.ok}개` : `<b>${me.score}점</b> · 정답 ${me.ok}개`) : `정답 <b>${me.ok}개</b> / 총 ${m.total || S.qs.length}문제`;
@@ -1401,7 +1414,7 @@ function renderTHome() {
     <div class="foot"><a href="#" data-act="leave">← 학생 화면으로</a></div></div>`;
   fillRoomStatus();
 }
-const rmRow = r => `<div class="rm" data-code="${esc(r.code)}"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span>${r.hw ? ' <span class="badge">과제</span>' : ''} 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}<span class="rm-st"></span></div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="rmDel" data-code="${esc(r.code)}" title="서버의 방까지 삭제해요">삭제</button></div>`;
+const rmRow = r => `<div class="rm" data-code="${esc(r.code)}"><div class="grow"><div class="rm-t">${esc(r.title)}</div><div class="muted rm-s"><span class="badge">${esc(MODE_LABEL[r.mode] || '')}</span>${r.hw ? ' <span class="badge">과제</span>' : ''}${r.col ? ' <span class="badge">결과 모으기</span>' : ''} 코드 <b>${esc(r.code)}</b> · ${esc(relDay(r.at))}<span class="rm-st"></span></div></div><button class="btn primary" data-act="openRoom" data-code="${esc(r.code)}">열기</button><button class="btn ghost sm" data-act="rmDel" data-code="${esc(r.code)}" title="서버의 방까지 삭제해요">삭제</button></div>`;
 const stChip = (r, k) => `<span class="badge rst ${k.cls}">${k.t}</span> <b>${r.n}</b>명`;
 // 목록의 방이 지금 어떤 상태인지(대기·진행·끝남, 참가 인원)를 서버에서 읽어 와 채워요. 서버에 없는 방은 목록에서 빼요
 async function fillRoomStatus() {
@@ -2036,6 +2049,7 @@ async function guarded(fn) {
 const baseRef = () => db.ref(`quizboard/${T.code}`);
 /* ---------- 방 만들기·지우기 (유령방·충돌 방지) ---------- */
 const withTO = (p, ms) => { let to; return Promise.race([p, new Promise((_, rej) => { to = setTimeout(() => rej(new Error('timeout')), ms || 12000); })]).finally(() => clearTimeout(to)); };
+let SHV = null;   // 선생님이 학생이 낸 평가지 화면을 보고 있는 상태
 let CREATING = false;   // 만드는 중에 또 누르면 방이 두 개 생기니까 한 번에 하나만
 async function whenOnline(ms) {
   const t0 = Date.now();
@@ -2193,7 +2207,7 @@ async function saveRecord() {
     T.qs.forEach((q, i) => { A[i] = {}; entriesOf(sa).forEach(([pid, x]) => { const v = x && x.a ? x.a[i] : undefined; if (v !== undefined && v !== null && v !== '') A[i][pid] = { value: v }; }); });
   } else if (m.input === 'text') A = (await db.ref(`quizboard/${T.code}/answers`).once('value')).val() || {};
   const date = ymd(new Date(now())), baseId = `${T.code}_${m.createdAt || 0}`;
-  const qsAll = T.qs.map(q => ({ t: q.text || '', a: q.answer ? dispAnswer(q) : '', p: q.points }));
+  const qsAll = T.qs.map((q, i) => ({ t: q.text || '', a: q.answer ? dispAnswer(q) : '', p: q.points, l: String(q.label || i + 1) }));
   const psAll = list.map(p => {
     const pp = players[p.id];
     return {
@@ -2219,13 +2233,13 @@ async function saveRecord() {
       return units.length ? { n: p.n, no: p.no, s: Math.round(q.reduce((t, c) => t + (c.s || 0), 0) * 10) / 10, k: q.filter(c => c.o === 1).length, r: 0, q } : Object.assign({}, p, { q });
     });
     if (units.length) { const sorted = ps.map(p => p.s).sort((x, y) => y - x); ps.forEach(p => { p.r = sorted.indexOf(p.s) + 1; }); ps.sort((x, y) => x.r - y.r); }
-    const rec = { code: T.code, title: part.title, mode: m.mode, input: m.input, grading: m.grading, showRank: !!m.showRank, date, at: now(), nq: qs.length, np: ps.length, qs, ps };
-    const idx = { code: T.code, title: part.title, date, at: rec.at, nq: qs.length, np: ps.length, avg: totSum ? Math.round(okSum / totSum * 100) : 0 };
+    const rec = Object.assign({ code: T.code, title: part.title, mode: m.mode, input: m.input, grading: m.grading, showRank: !!m.showRank, date, at: now(), nq: qs.length, np: ps.length, qs, ps }, m.collect ? { collect: true } : {});
+    const idx = Object.assign({ code: T.code, title: part.title, date, at: rec.at, nq: qs.length, np: ps.length, avg: totSum ? Math.round(okSum / totSum * 100) : 0 }, m.collect ? { col: true } : {});
     const old = (await db.ref(`quizboard/_archive/data/${id}/date`).once('value')).val();
     if (old && old !== date) u[`quizboard/_archive/index/${old}/${id}`] = null;
     u[`quizboard/_archive/index/${date}/${id}`] = idx; u[`quizboard/_archive/data/${id}`] = rec;
     // 학생별 누적 기록 (번호 기준으로 퀴즈마다 한 줄씩 쌓여요 · 선생님이 같은 학생으로 묶은 이름은 한 곳에 모여요)
-    ps.forEach(p => {
+    if (!m.collect) ps.forEach(p => {   // 결과 모으기는 점수가 없으니 학생별 누적 기록에는 넣지 않아요
       const x = []; p.q.forEach((c, i) => { if (c.o === 0) x.push(i + 1); });
       u[`quizboard/_archive/students/${stuKey(am, p)}/${id}`] = { n: p.n, no: p.no || '', t: part.title, d: date, at: rec.at, s: p.s, k: p.k, nq: qs.length, r: p.r, np: ps.length, sr: !!m.showRank, x };
     });
@@ -2270,7 +2284,7 @@ function drawRecList() {
   let days = Object.keys(RL.idx).sort(); if (!asc && !low) days.reverse();
   days = days.filter(d => !RL.filter || d === RL.filter);
   let html;
-  const mk = v => `<div class="grp"><div class="gn" style="flex:1 1 220px"><b style="font-size:18px;color:var(--ink)">${esc(v.title)}</b><br>코드 ${esc(v.code)} · ${new Date(v.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · 참여 ${v.np}명 · ${v.sh ? `외부 결과 · 평균 ${v.avs}점` : `${v.nq}문제 · 평균 정답률 ${v.avg}%`}</div><button class="btn primary" data-act="recOpen" data-id="${esc(v.id)}">보기</button></div>`;
+  const mk = v => `<div class="grp"><div class="gn" style="flex:1 1 220px"><b style="font-size:18px;color:var(--ink)">${esc(v.title)}</b><br>코드 ${esc(v.code)} · ${new Date(v.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · 참여 ${v.np}명 · ${v.sh ? `외부 결과 · 평균 ${v.avs}점` : v.col ? `결과 모으기 · ${v.nq}칸` : `${v.nq}문제 · 평균 정답률 ${v.avg}%`}</div><button class="btn primary" data-act="recOpen" data-id="${esc(v.id)}">보기</button></div>`;
   const all = [];
   days.forEach(d => Object.entries(RL.idx[d]).forEach(([id, v]) => { if (!q || normS(v.title).includes(q) || normS(v.code).includes(q)) all.push(Object.assign({ id, d }, v)); }));
   if (low) {
@@ -2294,9 +2308,20 @@ async function renderRecord(id) {
 }
 const byNameN = (a, b) => String(a.n).localeCompare(String(b.n), 'ko', { numeric: true });
 const markO = o => o === 1 ? '<span class="mo">⭕</span>' : o === 0 ? '<span class="mx">❌</span>' : '<span class="muted">·</span>';
+function drawCollectRecord() {   // 결과 모으기 기록: 점수 없이 학생별로 쓴 내용
+  const R = REC, nq = R.qs.length, lab = (q, i) => String((q && q.l) || i + 1), cnt = p => p.q.filter(c => c && c.a).length;
+  let h = `<div class="wrap"><div class="topbar"><div class="ttl">${esc(R.title)} <span class="badge">${esc(dayLabel(R.date))}</span> <span class="badge">코드 ${esc(R.code)}</span> <span class="badge">제출 ${R.ps.length}명 · ${nq}칸</span></div>
+  <div class="tools"><button class="btn" data-act="recXlsx">엑셀 저장</button><button class="btn danger" data-act="recDel">기록 삭제</button><button class="btn ghost" data-act="recBack">← 목록</button></div></div>
+  <div class="card"><h3>학생별 제출 <span class="muted" style="font-size:15px">(이름 클릭 → 쓴 내용)</span></h3><div class="rscroll"><table class="rtbl"><thead><tr><th class="l">번호</th><th class="l">이름</th><th>쓴 칸</th></tr></thead><tbody>` +
+    R.ps.map((p, pi) => `<tr data-act="recStu" data-i="${pi}" class="${pi === R.sel ? 'pick' : ''}"><td class="l">${esc(p.no || '')}</td><td class="l"><b>${esc(p.n)}</b></td><td>${cnt(p)}/${nq}</td></tr>`).join('') + '</tbody></table></div></div>';
+  if (R.sel >= 0 && R.ps[R.sel]) { const p = R.ps[R.sel];
+    h += `<div class="card" id="rec-detail"><h3>${esc(p.n)} 학생이 쓴 내용 · ${cnt(p)}/${nq}칸</h3><div class="rscroll"><table class="rtbl"><thead><tr><th>칸</th><th class="l">쓴 내용</th></tr></thead><tbody>${R.qs.map((q, i) => { const c = p.q[i]; return c && c.a ? `<tr><td>${esc(lab(q, i))}</td><td class="l">${esc(c.a)}</td></tr>` : ''; }).join('')}</tbody></table></div></div>`; }
+  app.innerHTML = h + '</div>';
+}
 function drawRecord() {
   if (view !== 'record' || !REC) return;
   if (REC.mode === 'shot') return drawShotRecord();
+  if (REC.collect) return drawCollectRecord();
   const R = REC, nq = R.qs.length, rk = R.showRank !== false;
   const cell = (p, i) => (p.q[i] || { o: -1 });
   const rates = R.qs.map((q, i) => { let ok = 0, tot = 0; R.ps.forEach(p => { const o = cell(p, i).o; if (o >= 0) { tot++; if (o === 1) ok++; } }); return { ok, tot }; });
@@ -2377,6 +2402,12 @@ function recXlsx() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['순위', '이름', '점수', '화면 순위']].concat(R.ps.map(p => [p.r, p.n, p.s, p.er || '']))), '순위');
     return XLSX.writeFile(wb, `외부결과_${fname(R.title)}_${R.date}.xlsx`);
   }
+  if (R.collect) {
+    const wb = XLSX.utils.book_new(), det = [['번호', '이름', ...R.qs.map((q, i) => String(q.l || i + 1))]].concat(R.ps.map(p => [p.no || '', p.n, ...R.qs.map((_, i) => (p.q[i] || {}).a || '')]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), '학생별 답');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['제목', R.title], ['날짜', R.date], ['칸 수', R.qs.length], ['제출 학생', R.ps.length]]), '요약');
+    return XLSX.writeFile(wb, `평가지결과_${fname(R.title)}_${R.code}.xlsx`);
+  }
   const sum = [['제목', R.title], ['날짜', R.date], ['방식', MODE_LABEL[R.mode] || ''], ['문항 수', R.qs.length], ['참여 학생', R.ps.length]];
   const rank = rk ? [['순위', '이름', '총점', '정답 수']].concat(R.ps.map(p => [p.r, p.n, p.s, p.k])) : [['이름', '정답 수']].concat(R.ps.map(p => [p.n, p.k]));
   const det = [['이름', ...R.qs.map((_, i) => `${i + 1}번`), '정답 수']].concat(R.ps.map(p => [p.n, ...R.qs.map((_, i) => { const c = p.q[i] || { o: -1 }; return `${c.a || ''} (${c.o === 1 ? 'O' : c.o === 0 ? 'X' : '-'})`; }), p.k]));
@@ -2390,8 +2421,8 @@ function exportSheetRes() {   // 평가지: 학생별로 칸마다 쓴 답을 �
   try {
     const list = ranked(T.players).slice().sort(byName), m = T.meta, lab = (q, i) => String(q.label || i + 1);
     const ans = (id, i) => { const e = T.sans[id], v = e && e.a ? e.a[i] : ''; return v === undefined || v === null ? '' : dispValue({ n: qInfo(T.qs[i]).n, choices: T.qs[i].choices }, v); };
-    const det = [['번호', '이름', ...T.qs.map(lab), '정답 수', '점수']];
-    list.forEach(p => { const pl = T.players[p.id] || {}; det.push([pl.no || '', p.name, ...T.qs.map((_, i) => ans(p.id, i)), p.ok, p.score]); });
+    const col = !!m.collect, det = [['번호', '이름', ...T.qs.map(lab), ...(col ? [] : ['정답 수', '점수'])]];
+    list.forEach(p => { const pl = T.players[p.id] || {}; det.push([pl.no || '', p.name, ...T.qs.map((_, i) => ans(p.id, i)), ...(col ? [] : [p.ok, p.score])]); });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(det), '학생별 답');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['제목', m.title], ['날짜', new Date(m.createdAt || Date.now()).toLocaleDateString('ko-KR')], ['문항 수', T.qs.length], ['참여 학생', list.length]]), '요약');
@@ -2542,10 +2573,14 @@ const A = {
   shStart() { guarded(async () => { const t = now(), lim = T.meta.timeLimit || 0; await baseRef().update({ sheetAns: null, sheetKey: null, state: { q: 0, phase: 'open', startedAt: t, endsAt: lim ? t + lim * 1000 : null } }); }); },
   shClose() {
     const P = Object.keys(T.players).length, subs = Object.keys(T.players).filter(id => T.sans[id]).length;
-    if (!confirm(T.meta.retry ? `재도전을 끝내고 기록으로 저장할까요?\n(지금까지 맞힌 문제가 점수가 돼요)` : `제출 ${subs} / ${P}명이에요.\n마감하고 채점할까요? (결과는 기록으로 저장돼요)`)) return;
+    if (!confirm(T.meta.collect ? `제출 ${subs} / ${P}명이에요.\n마감하고 기록으로 저장할까요? (학생은 더 이상 낼 수 없어요)` : T.meta.retry ? `재도전을 끝내고 기록으로 저장할까요?\n(지금까지 맞힌 문제가 점수가 돼요)` : `제출 ${subs} / ${P}명이에요.\n마감하고 채점할까요? (결과는 기록으로 저장돼요)`)) return;
     guarded(sheetFinish);
   },
   shResave() { guarded(saveRecord); },
+  shvOpen(el) { shvOpen(el && el.dataset ? el.dataset.id : null); },
+  shvGo(el) { if (!SHV) return; const n = SHV.ids.length; SHV.i = (SHV.i + +el.dataset.d + n) % n; shvDraw(true); },
+  shvClose() { shvClose(); },
+  colXlsx() { exportSheetRes(); },
   shotNew() {
     if (CREATING) return;
     const title = prompt('외부 평가 결과를 받을 방 이름을 입력하세요.\n(예: 카훗 4단원 퀴즈)', ''); if (title === null) return;
@@ -2765,10 +2800,15 @@ document.addEventListener('change', e => {
   if (e.target.id === 'rec-sort' && RL) { RL.sort = e.target.value; drawRecList(); return; }
   if (e.target.id === 'stu-sort' && STU) { STU.sort = e.target.value; drawStudents(); return; }
   if (e.target.id === 'bt') { const w = $('#bcw'); if (w) w.style.display = e.target.value === 'mc' ? '' : 'none'; return; }
+  if (e.target.id === 'shv-sel' && SHV) { SHV.i = Math.max(0, SHV.ids.indexOf(e.target.value)); shvDraw(true); return; }
   if (e.target.dataset.change === 'sheetfile') { addSheetFiles(e.target.files); return; }
   if (e.target.dataset.change === 'xfile') { const fs = Array.from(e.target.files || []); if (fs.length > 1) readFiles(fs); else if (fs[0]) readFile(fs[0]); } else onField(e);
 });
 document.addEventListener('keydown', e => {
+  if (SHV) {
+    if (e.key === 'Escape') { e.preventDefault(); shvClose(); return; }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target.closest && e.target.closest('select,input,textarea'))) { e.preventDefault(); const n = SHV.ids.length; SHV.i = (SHV.i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n; shvDraw(true); return; }
+  }
   if (e.key === 'Escape' && view === 'sheetEdit' && E && E.placing != null) { E.placing = null; bxUpdateUI(); return; }
   if (e.key !== 'Enter') return;
   if (e.target.id === 'ans') { if (!e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (S && S.meta && S.meta.paced) pcSubmit(); else submitCurrent(false); } }
@@ -3031,51 +3071,60 @@ async function sheetEditOpen(sid) {
     renderSheetEdit();
   } catch (e) { toast('불러오지 못했어요'); }
 }
-function sheetModeDialog(v) {   // 퀴즈를 열 때: 결과 방식 · 제한시간 · 순위 · 정답 공개를 한 화면에서 골라요
+function sheetModeDialog(v, collect) {   // 퀴즈를 열 때: 결과 방식 · 제한시간 · 순위 · 정답 공개를 한 화면에서 골라요 (정답이 없는 평가지는 "결과 모으기"로 간단히)
   return new Promise(res => {
-    const last = Object.assign({ rmode: 'retry', min: 0, pub: false, showAns: true, hw: false }, LS.get('qb_shmode', {}));
+    const last = Object.assign({ rmode: 'retry', min: 0, pub: false, showAns: true, hw: false }, LS.get('qb_shmode', {})), lc = Object.assign({ min: 0, hw: true }, LS.get('qb_shcol', {}));
     const bg = document.createElement('div'); bg.className = 'dlg-bg';
-    bg.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
-      <div class="dlg-h"><h2 id="dlg-t">퀴즈방 열기</h2><p class="muted">${esc(v.title)} <span class="badge">${v.np}쪽 · ${v.nq}문항</span></p></div>
-      <div class="dlg-q">학생에게 결과를 어떻게 보여줄까요?</div>
+    const hwLine = txt => `<label class="chk"><input type="checkbox" id="dlg-hw" ${(collect ? lc.hw : last.hw) ? 'checked' : ''}> 📚 ${txt}</label>`;
+    const body = collect ? `<div class="rmnote" style="margin:2px 0 16px">${ic('file')}<div><b>결과 모으기</b><span>이 평가지는 정답이 없어서 점수·순위 없이, 학생이 쓴 내용만 모아요. 학생은 낸 뒤에도 고쳐서 다시 낼 수 있어요.</span></div></div>
+      <div class="dlg-opts"><label class="dlg-min" for="dlg-min"><span>제한시간</span><input id="dlg-min" type="number" min="0" max="180" inputmode="numeric" value="${+lc.min || 0}"><span class="muted">분 · 0이면 시간 제한 없음</span></label>
+        ${hwLine('과제로 내기 — 시작 버튼 없이 바로 열어 둬요 (학생이 코드로 들어와 언제든 쓰기, 제한시간 없음)')}</div>`
+      : `<div class="dlg-q">학생에게 결과를 어떻게 보여줄까요?</div>
       <div class="rmodes">${Object.entries(RMODES).map(([k, r]) => `<label class="rmode"><input type="radio" name="dlg-rm" value="${k}" ${last.rmode === k ? 'checked' : ''}>${ic(r.ic)}<div><b>${r.t}</b><span>${r.d}</span></div></label>`).join('')}</div>
       <div class="dlg-q">그 밖의 규칙</div>
       <div class="dlg-opts">
         <label class="dlg-min" for="dlg-min"><span>제한시간</span><input id="dlg-min" type="number" min="0" max="180" inputmode="numeric" value="${+last.min || 0}"><span class="muted">분 · 0이면 시간 제한 없음</span></label>
         <label class="chk"><input type="checkbox" id="dlg-pub" ${last.pub ? 'checked' : ''}> 학생에게 순위도 보여주기</label>
         <label class="chk"><input type="checkbox" id="dlg-ans" ${last.showAns !== false ? 'checked' : ''}> 평가를 끝내면 학생에게 문제별 정답 공개</label>
-        <label class="chk"><input type="checkbox" id="dlg-hw" ${last.hw ? 'checked' : ''}> 📚 과제로 내기 — 시작 버튼 없이 바로 열어 둬요 (학생이 코드로 들어와 언제든 풀기, 제한시간 없음)</label>
-      </div>
-      <div class="dlg-f"><button class="btn ghost" data-dlg="no">취소</button><button class="btn primary" data-dlg="ok">퀴즈방 열기</button></div></div>`;
+        ${hwLine('과제로 내기 — 시작 버튼 없이 바로 열어 둬요 (학생이 코드로 들어와 언제든 풀기, 제한시간 없음)')}
+      </div>`;
+    bg.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+      <div class="dlg-h"><h2 id="dlg-t">${collect ? '결과 모으기' : '퀴즈방 열기'}</h2><p class="muted">${esc(v.title)} <span class="badge">${v.np}쪽 · ${v.nq}${collect ? '칸' : '문항'}</span></p></div>
+      ${body}
+      <div class="dlg-f"><button class="btn ghost" data-dlg="no">취소</button><button class="btn primary" data-dlg="ok">${collect ? '모으기 시작' : '퀴즈방 열기'}</button></div></div>`;
     const done = val => { document.removeEventListener('keydown', onKey); bg.remove(); document.body.classList.remove('noscroll'); res(val); };
     const onKey = e => { if (e.key === 'Escape') done(null); };
     bg.addEventListener('click', e => {
       if (e.target === bg) return done(null);
       const b = e.target.closest('[data-dlg]'); if (!b) return;
       if (b.dataset.dlg === 'no') return done(null);
+      const min = Math.max(0, Math.min(180, parseFloat(bg.querySelector('#dlg-min').value) || 0)), hw = bg.querySelector('#dlg-hw').checked;
+      if (collect) { LS.set('qb_shcol', { min, hw }); return done({ collect: true, min, hw }); }
       const rm = bg.querySelector('input[name="dlg-rm"]:checked');
-      const o = { rmode: rm ? rm.value : 'retry', min: Math.max(0, Math.min(180, parseFloat(bg.querySelector('#dlg-min').value) || 0)), pub: bg.querySelector('#dlg-pub').checked, showAns: bg.querySelector('#dlg-ans').checked, hw: bg.querySelector('#dlg-hw').checked };
+      const o = { rmode: rm ? rm.value : 'retry', min, pub: bg.querySelector('#dlg-pub').checked, showAns: bg.querySelector('#dlg-ans').checked, hw };
       LS.set('qb_shmode', o); done(o);
     });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(bg); document.body.classList.add('noscroll');
-    const f = bg.querySelector('input[name="dlg-rm"]:checked'); if (f) f.focus();
+    const f = bg.querySelector('input[name="dlg-rm"]:checked') || bg.querySelector('[data-dlg="ok"]'); if (f) f.focus();
   });
 }
 async function sheetRoomOpen(sid) {
   if (CREATING) return; CREATING = true;
   try {
     const v = (await db.ref(`quizboard/_sheetidx/${sid}`).once('value')).val(); if (!v) return toast('평가지를 찾지 못했어요');
-    const opt = await sheetModeDialog(v); if (!opt) return;
-    toast('퀴즈방을 만드는 중…');
-    const rmode = opt.rmode, retry = rmode !== 'once', minRaw = opt.min, pub = opt.pub;
     const key = toArr((await db.ref(`quizboard/_sheets/${sid}/key`).once('value')).val()), qs = rowsToQs(key, 10);
-    const meta = { title: v.title, mode: 'sheet', sheetId: sid, np: v.np, input: 'text', grading: 'auto', showRank: true, pubRank: pub, timeLimit: opt.hw ? 0 : Math.max(0, Math.round((parseFloat(minRaw) || 0) * 60)), points: 10, speed: false, lenient: true, change: true, auto: true, total: qs.length, createdAt: Date.now(), showAns: opt.showAns, retry, rmode, homework: !!opt.hw };
+    const collect = !qs.some(q => q.type !== 'essay' && String(q.answer || '').trim());   // 채점할 정답이 하나도 없으면 "결과 모으기"
+    const opt = await sheetModeDialog(v, collect); if (!opt) return;
+    toast(collect ? '결과 모으는 방을 만드는 중…' : '퀴즈방을 만드는 중…');
+    const col = !!opt.collect, rmode = col ? 'collect' : opt.rmode, retry = !col && rmode !== 'once', minRaw = opt.min, pub = col ? false : opt.pub;
+    const meta = Object.assign({ title: v.title, mode: 'sheet', sheetId: sid, np: v.np, input: 'text', grading: 'auto', showRank: !col, pubRank: pub, timeLimit: opt.hw ? 0 : Math.max(0, Math.round((parseFloat(minRaw) || 0) * 60)), points: 10, speed: false, lenient: true, change: true, auto: true, total: qs.length, createdAt: Date.now(), showAns: col ? false : opt.showAns, retry, rmode, homework: !!opt.hw }, col ? { collect: true } : {});
     const pubQ = qs.map(q => ({ n: qInfo(q).n, ox: q.type === 'ox', essay: q.type === 'essay', multi: q.type === 'mc' && isMultiAns(q.answer), text: '', choices: q.type === 'mc' ? q.choices : [], image: '', box: q.box || null, lb: q.label || '', u: q.unit || '' }));
     const retryKey = qs.map(q => ({ t: q.type, a: q.answer || '', c: q.choices || [], n: qInfo(q).n, p: q.points }));   // 제출하면 학생 기기에서 바로 채점하려고 정답을 함께 둬요 (재도전·평가 공통)
-    const code = await createRoom({ retryKey, meta, questions: pubQ, state: opt.hw ? { q: 0, phase: 'open', startedAt: Date.now(), endsAt: null } : { q: -1, phase: 'idle' } });
+    const node = { meta, questions: pubQ, state: opt.hw ? { q: 0, phase: 'open', startedAt: Date.now(), endsAt: null } : { q: -1, phase: 'idle' } }; if (!col) node.retryKey = retryKey;
+    const code = await createRoom(node);
     if (!code) return toast('방 코드를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요');
-    const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: meta.createdAt, mode: 'sheet' }); LS.set('qb_rooms', rooms);
+    const rooms = LS.get('qb_rooms', []).filter(r => r.code !== code); rooms.unshift({ code, title: meta.title, at: meta.createdAt, mode: 'sheet', hw: !!opt.hw, col }); LS.set('qb_rooms', rooms);
     CREATING = false; openRoom(code);
   } catch (e) { console.error(e); toast(e && e.message === 'offline' ? '인터넷 연결을 확인해 주세요' : '퀴즈방을 만들지 못했어요'); }
   finally { CREATING = false; }
@@ -3104,18 +3153,75 @@ function renderSheetLive() {
 function drawSheetLive() {
   if (view !== 'tLive' || !T || !T.state) return;
   const st = T.state, m = T.meta, N = T.qs.length, ph = st.q < 0 ? 'idle' : st.phase;
-  const list = listOf(T.players, true), P = list.length, subs = list.filter(p => T.sans[p.id]).length;
+  const col = !!m.collect, list = listOf(T.players, !col), P = list.length, subs = list.filter(p => T.sans[p.id]).length;
+  const vbtn = subs ? '<button class="btn big" data-act="shvOpen">학생이 낸 화면 보기</button>' : '';
   let c;
-  if (ph === 'idle') c = `<div class="center">${ic('file')}<h2>준비됐어요</h2><p class="muted">학생 <b>${P}명</b> 입장 · ${m.np}쪽 · ${N}문항${m.timeLimit ? ' · ' + Math.round(m.timeLimit / 6) / 10 + '분' : ''}</p>${RMODES[rmOf(m)] ? `<div class="rmnote">${ic(RMODES[rmOf(m)].ic)}<div><b>${RMODES[rmOf(m)].t}</b><span>${RMODES[rmOf(m)].d}</span></div></div>` : ''}<button class="btn primary big" data-act="shStart">평가지 배부하고 시작하기</button></div>`;
-  else if (m.retry && ph === 'open') { const fin = list.filter(p => allOkP(p)).length; c = phzHTML('open', ic(rmOf(m) === 'retryScore' ? 'eyeoff' : 'retry'), rmOf(m) === 'retryScore' ? '점수만 공개 · 재도전' : '오답 공개 · 재도전', '진행 중') + '<div id="t-timer" class="timer keep"></div>' + cntHTML(fin, P, '다 맞힘') + whoHTML(list.filter(p => !allOkP(p)).map(p => p.name)) + `<button class="btn primary big" data-act="shClose">끝내기 · 기록 저장</button>`; }
-  else if (ph === 'open' || ph === 'collect') c = phzHTML(ph === 'open' ? 'open' : 'grading', ic('file'), `${N}문항`, ph === 'open' ? '평가 중' : '답을 모으는 중') + '<div id="t-timer" class="timer keep"></div>' + cntHTML(subs, P, '제출') + whoHTML(list.filter(p => !T.sans[p.id]).map(p => p.name)) + (ph === 'open' ? '<button class="btn primary big" data-act="shClose">제출 마감 · 채점하기</button>' : '');
-  else c = `<div class="center">${ic('trophy')}<h2>채점 완료</h2><p class="muted">결과가 기록으로 저장됐어요.</p></div><button class="btn primary big" data-act="viewThisRecord">학생별 결과 자세히 보기</button><button class="btn big" data-act="shResave">기록 다시 저장</button><button class="btn big danger" data-act="delRoom">방 닫고 정리 (기록은 남아요)</button>`;
+  if (ph === 'idle') c = `<div class="center">${ic('file')}<h2>준비됐어요</h2><p class="muted">학생 <b>${P}명</b> 입장 · ${m.np}쪽 · ${N}${col ? '칸' : '문항'}${m.timeLimit ? ' · ' + Math.round(m.timeLimit / 6) / 10 + '분' : ''}</p>${col ? `<div class="rmnote">${ic('file')}<div><b>결과 모으기</b><span>정답 없이 학생이 쓴 내용만 모아요. 점수·순위는 없어요.</span></div></div>` : RMODES[rmOf(m)] ? `<div class="rmnote">${ic(RMODES[rmOf(m)].ic)}<div><b>${RMODES[rmOf(m)].t}</b><span>${RMODES[rmOf(m)].d}</span></div></div>` : ''}<button class="btn primary big" data-act="shStart">평가지 배부하고 시작하기</button></div>`;
+  else if (col && ph !== 'finished') c = phzHTML(ph === 'open' ? 'open' : 'grading', ic('file'), `${N}칸`, ph === 'open' ? (m.homework ? '과제 받는 중' : '작성 중') : '마지막 답을 모으는 중') + '<div id="t-timer" class="timer keep"></div>' + cntHTML(subs, P, '제출') + whoHTML(list.filter(p => !T.sans[p.id]).map(p => p.name)) + (ph === 'open' ? vbtn + '<button class="btn big" data-act="colXlsx">엑셀로 받기</button><button class="btn primary big" data-act="shClose">마감 · 기록 저장</button>' : '');
+  else if (col) c = `<div class="center">${ic('check')}<h2>마감했어요</h2><p class="muted">제출 ${subs}/${P}명 · 기록으로 저장됐어요.</p></div>${vbtn}<button class="btn primary big" data-act="colXlsx">엑셀로 받기</button><button class="btn big" data-act="viewThisRecord">제출 내용 표로 보기</button><button class="btn big" data-act="shResave">기록 다시 저장</button><button class="btn big danger" data-act="delRoom">방 닫고 정리 (기록은 남아요)</button>`;
+  else if (m.retry && ph === 'open') { const fin = list.filter(p => allOkP(p)).length; c = phzHTML('open', ic(rmOf(m) === 'retryScore' ? 'eyeoff' : 'retry'), rmOf(m) === 'retryScore' ? '점수만 공개 · 재도전' : '오답 공개 · 재도전', '진행 중') + '<div id="t-timer" class="timer keep"></div>' + cntHTML(fin, P, '다 맞힘') + whoHTML(list.filter(p => !allOkP(p)).map(p => p.name)) + vbtn + `<button class="btn primary big" data-act="shClose">끝내기 · 기록 저장</button>`; }
+  else if (ph === 'open' || ph === 'collect') c = phzHTML(ph === 'open' ? 'open' : 'grading', ic('file'), `${N}문항`, ph === 'open' ? '평가 중' : '답을 모으는 중') + '<div id="t-timer" class="timer keep"></div>' + cntHTML(subs, P, '제출') + whoHTML(list.filter(p => !T.sans[p.id]).map(p => p.name)) + (ph === 'open' ? vbtn + '<button class="btn primary big" data-act="shClose">제출 마감 · 채점하기</button>' : '');
+  else c = `<div class="center">${ic('trophy')}<h2>채점 완료</h2><p class="muted">결과가 기록으로 저장됐어요.</p></div>${vbtn}<button class="btn primary big" data-act="viewThisRecord">학생별 결과 자세히 보기</button><button class="btn big" data-act="shResave">기록 다시 저장</button><button class="btn big danger" data-act="delRoom">방 닫고 정리 (기록은 남아요)</button>`;
   setHTML($('#tl-ctrl'), c, c);
-  const b = ph === 'finished' ? boardHTML(list, { kick: true })
+  const b = col ? colBoardHTML(list, ph) : ph === 'finished' ? boardHTML(list, { kick: true })
     : list.length ? `<div class="chips">${list.map(p => m.retry ? `<span class="chip2 ${allOkP(p) ? 'o' : ''}">${allOkP(p) ? '' : ''}${esc(p.name)} <b>${okCntP(p)}/${N}</b>${(T.players[p.id] || {}).tries ? ` <span class="muted" style="font-size:14px">${T.players[p.id].tries}회</span>` : ''}${p.on === false ? ' 🔌' : ''}${ph !== 'finished' ? `<button class="x" data-act="kickSh" data-id="${esc(p.id)}" title="이 학생 지우기">✕</button>` : ''}</span>` : `<span class="chip2 ${T.sans[p.id] ? 'o' : ''}">${T.sans[p.id] ? '' : ''}${esc(p.name)}${T.sans[p.id] && ph !== 'finished' ? ` <b>${liveScore(p.id)}점</b>` : ''}${p.on === false ? ' 🔌' : ''}${ph !== 'finished' ? `<button class="x" data-act="kickSh" data-id="${esc(p.id)}" title="이 학생 지우기">✕</button>` : ''}</span>`).join('')}</div>${ph === 'open' && T.qs.some(q => q.type !== 'essay') ? `<div class="hint">${{ retry: '학생은 제출하면 바로 문제별 ⭕/❌를 보고 틀린 문제만 다시 풀어요.', retryScore: '학생은 제출하면 점수만 봐요. 어느 문제가 틀렸는지는 알려주지 않아요.', once: '학생은 제출하면 점수만 보고, 다시 낼 수 없어요.', eval: '학생은 제출하면 바로 점수와 ⭕/❌를 봐요.' }[rmOf(m)]} ${m.showAns === false ? '정답은 공개하지 않아요.' : '정답은 끝낼 때 공개해요.'}${T.qs.some(q => q.type === 'essay') ? ' 서술형은 아래에서 채점해요.' : ''}</div>` : ''}` : '<div class="muted center">아직 입장한 학생이 없어요</div>';
   setHTML($('#tl-board'), b, b);
-  { const box = $('#tl-essay'), eh = ph === 'finished' || ph === 'open' || ph === 'collect' ? essayPanelHTML() : ''; if (box) { box.style.display = eh ? '' : 'none'; setHTML(box, eh, eh); } }
-  const h = $('#tl-h'); if (h) h.textContent = ph === 'finished' ? '결과 순위' : `학생 (${P}명)`;
+  { const box = $('#tl-essay'), eh = col ? '' : ph === 'finished' || ph === 'open' || ph === 'collect' ? essayPanelHTML() : ''; if (box) { box.style.display = eh ? '' : 'none'; setHTML(box, eh, eh); } }
+  const h = $('#tl-h'); if (h) h.textContent = ph === 'finished' && !col ? '결과 순위' : `학생 (${P}명)`;
+  if (SHV) shvSync();
+}
+function colBoardHTML(list, ph) {   // 결과 모으기: 순위 없이 누가 냈는지만 보여줘요 (누르면 그 학생이 낸 화면)
+  if (!list.length) return '<div class="muted center">아직 참가자가 없어요</div>';
+  return '<div class="chips">' + list.map(p => { const e = T.sans[p.id], n = e ? (e.n || Object.keys(e.a || {}).length) : 0;
+    return `<span class="chip2 ${e ? 'o' : ''}">${e ? `<button class="chipbtn" data-act="shvOpen" data-id="${esc(p.id)}" title="이 학생이 낸 화면 보기">${esc(p.name)} <b>${n}칸</b></button>` : esc(p.name)}${p.on === false ? ' 🔌' : ''}${ph !== 'finished' ? `<button class="x" data-act="kickSh" data-id="${esc(p.id)}" title="이 학생 지우기">✕</button>` : ''}</span>`; }).join('') + '</div>';
+}
+/* ---------- 학생이 낸 평가지 화면 그대로 보기 (선생님) ---------- */
+const shvShow = (q, v) => { const n = qInfo(q).n; return q.type === 'ox' ? (v == 1 ? 'O' : v == 2 ? 'X' : '') : n >= 2 && q.type === 'mc' ? String(v).split(',').map(k => optLabel({ choices: q.choices }, k - 1)).join('') : String(v); };
+const shvIds = () => listOf(T.players, false).filter(p => T.sans[p.id]).map(p => p.id);
+function shvOpen(pid) {
+  const ids = shvIds(); if (!ids.length) return toast('아직 낸 학생이 없어요');
+  shvClose(); SHV = { ids, i: Math.max(0, ids.indexOf(pid)), sig: '' };
+  const bg = document.createElement('div'); bg.className = 'dlg-bg shv-bg'; bg.id = 'shv-bg';
+  bg.addEventListener('click', e => { if (e.target === bg) shvClose(); });
+  document.body.appendChild(bg); document.body.classList.add('noscroll');
+  shvDraw(true); shvLoadPages();
+}
+function shvClose() { const bg = document.getElementById('shv-bg'); if (bg) bg.remove(); if (SHV) document.body.classList.remove('noscroll'); SHV = null; }
+async function shvLoadPages() {
+  const my = SHV, sid = T.meta.sheetId, np = T.meta.np || 0, arr = SHEET_CACHE[sid] || (SHEET_CACHE[sid] = []);
+  for (let i = 0; i < np; i++) {
+    for (let t = 0; !arr[i] && t < 4; t++) { try { arr[i] = safeImg((await db.ref(`quizboard/_sheets/${sid}/pages/${i}`).once('value')).val()); } catch (e) { await new Promise(r => setTimeout(r, 1200)); } if (SHV !== my) return; }
+    const im = document.getElementById('shvp-' + i); if (im && arr[i]) { im.src = arr[i]; im.closest('.shpg').classList.add('ld'); }
+  }
+}
+function shvSync() {   // 보는 도중에 학생이 다시 내면 화면도 바뀌어요
+  if (!SHV || !T) return;
+  const cur = SHV.ids[SHV.i], ids = shvIds(); if (!ids.length) return shvClose();
+  SHV.ids = ids; SHV.i = Math.max(0, ids.indexOf(cur)); shvDraw();
+}
+function shvDraw(force) {
+  const bg = document.getElementById('shv-bg'); if (!bg || !SHV || !T) return;
+  const m = T.meta, ids = SHV.ids, pid = ids[SHV.i], e = T.sans[pid] || {}, a = e.a || {}, pages = SHEET_CACHE[m.sheetId] || [], lab = (q, i) => String(q.label || i + 1);
+  const sig = ids.join(',') + '|' + pid + '|' + JSON.stringify(a) + '|' + (e.t || '');
+  if (!force && sig === SHV.sig) return; SHV.sig = sig;
+  const has = i => a[i] !== undefined && a[i] !== null && a[i] !== '';
+  const nm = (T.players[pid] || {}).name || '';
+  const filled = T.qs.filter((_, i) => has(i)).length;
+  const time = typeof e.t === 'number' ? new Date(e.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const pl = T.players[pid] || {}, mk = i => m.collect ? -1 : okOfP(pl, i);   // 채점이 있는 평가지는 ⭕/❌ 색도 함께
+  const boxes = pi => T.qs.map((q, i) => { const b = q.box; if (!b || b.p !== pi) return ''; const o = has(i) || q.type === 'essay' ? mk(i) : -1; return `<div class="shrv ${q.type === 'essay' ? 'essay' : ''} ${has(i) ? '' : 'empty'} ${o === 1 ? 'ok' : o === 0 ? 'bad' : ''}" title="${esc(lab(q, i))}" style="${boxStyle(b)}">${has(i) ? esc(shvShow(q, a[i])) : ''}</div>`; }).join('');
+  const rest = T.qs.map((q, i) => [q, i]).filter(([q, i]) => !q.box && has(i));
+  const sel = listOf(T.players, false).filter(p => T.sans[p.id]).map(p => `<option value="${esc(p.id)}" ${p.id === pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  const top = bg.scrollTop;
+  bg.innerHTML = `<div class="shv" role="dialog" aria-modal="true" aria-label="학생이 낸 화면">
+    <div class="shv-h"><button class="btn" data-act="shvGo" data-d="-1" ${ids.length < 2 ? 'disabled' : ''}>◀ 이전</button>
+      <div class="grow"><b class="shv-nm">${esc(nm)}</b><div class="muted">${SHV.i + 1} / ${ids.length}명 · ${filled}/${T.qs.length}칸 쓴${time ? ' · ' + time + ' 제출' : ''}</div></div>
+      <select id="shv-sel" aria-label="학생 고르기">${sel}</select>
+      <button class="btn" data-act="shvGo" data-d="1" ${ids.length < 2 ? 'disabled' : ''}>다음 ▶</button><button class="btn ghost" data-act="shvClose">닫기 ✕</button></div>
+    <div class="shv-b"><div class="shpages">${Array.from({ length: m.np || 0 }, (_, i) => `<div class="shpg ${pages[i] ? 'ld' : ''}"><div class="shin"><img id="shvp-${i}" ${pages[i] ? `src="${pages[i]}"` : ''} onload="shFitInl()" draggable="false" alt="${i + 1}쪽">${boxes(i)}</div><span class="pgno">${i + 1} / ${m.np}</span></div>`).join('')}</div>
+    ${rest.length ? `<div class="card"><h3>답칸 위치가 없는 문항</h3><table class="rtbl"><thead><tr><th>칸</th><th class="l">쓴 내용</th></tr></thead><tbody>${rest.map(([q, i]) => `<tr><td>${esc(lab(q, i))}</td><td class="l">${esc(dispValue({ n: qInfo(q).n, choices: q.choices }, a[i]))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="muted" style="text-align:center;font-size:14px;padding:6px">← → 키로 학생을 넘기고, Esc로 닫아요</div></div></div>`;
+  bg.scrollTop = force ? 0 : top; shFitInl();
 }
 const liveScore = id => { const a = (T.sans[id] && T.sans[id].a) || {}; return T.qs.reduce((t, q, i) => { const v = a[i]; return t + (q.type !== 'essay' && v !== undefined && v !== null && v !== '' && q.answer && grade(q, v) ? q.points : 0); }, 0); };
 const okCntP = p => T.qs.filter((_, i) => okOfP(T.players[p.id] || {}, i) === 1).length, allOkP = p => T.qs.length > 0 && okCntP(p) === T.qs.length;
@@ -3153,7 +3259,7 @@ async function sheetFinish() {
 async function gradeSheet() {
   const m = T.meta, [players, sa] = await Promise.all([freshPlayers(true), db.ref(`quizboard/${T.code}/sheetAns`).once('value').then(s => s.val() || {})]);
   const u = {};
-  if (!m.retry) entriesOf(players).forEach(([id]) => {
+  if (!m.retry && !m.collect) entriesOf(players).forEach(([id]) => {
     const a = (sa[id] && sa[id].a) || {}; let tot = 0;
     T.qs.forEach((q, i) => {
       if (q.type === 'essay') { const e = findI((players[id] || {}).scores, i); tot += e ? +e[1] : 0; return; }   // 서술형은 선생님이 채점한 점수를 그대로 둬요
@@ -3273,10 +3379,11 @@ function renderSheetPage(body) {
   const wrap = document.querySelector('.wrap.student'); if (wrap) wrap.classList.add('sheetmode');
   shEnsure();
   const st = S.state, sh = S.sh, ph = !st || st.q < 0 ? 'idle' : st.phase, me = S.players[S.pid] || {};
-  const key = [ph, S.qs.length, sh.sid, !!S.sheetKey, S.meta.retry && ph === 'open' ? '' : entriesOf(me.oks).length, S.meta.retry && ph === 'open' ? '' : me.score || 0, S.meta.pubRank, !!sh.sub].join('|');
+  const key = [ph, S.qs.length, sh.sid, !!S.sheetKey, S.meta.retry && ph === 'open' ? '' : entriesOf(me.oks).length, S.meta.retry && ph === 'open' ? '' : me.score || 0, S.meta.pubRank, S.meta.collect ? '' : !!sh.sub].join('|');
   if (key === sh.built) { shRefreshBits(); shMarks(); return; }
   sh.built = key;
   if (ph === 'idle') body.innerHTML = `<div class="card center">${ic('wait')}<h2>잠시만 기다려요</h2><p class="muted" id="sh-load">${sh.pages.filter(Boolean).length >= sh.np ? '평가지를 다 받았어요 ✔' : '평가지를 불러오는 중…'}</p></div>`;
+  else if (ph === 'finished' && S.meta.collect) body.innerHTML = shCollectDoneHTML();
   else if (ph === 'finished' || (ph === 'open' && !S.meta.retry && sh.sub && S.rk)) body.innerHTML = shResultHTML() + (shItemsVisible() ? `<div class="card"><h3>평가지 다시 보기 <span class="muted" style="font-size:15px">(⭕·❌ 표시)</span></h3><div class="shpages" id="sh-pages">${shPagesInner('review')}</div></div>` : '');
   else {
     const dis = ph !== 'open', solo = S.qs.length > 0 && S.qs.every(q => q.box);   // 모든 문제에 답칸이 있으면 평가지에만 써요
@@ -3318,10 +3425,11 @@ function shRefreshBits() {
     const b2 = $('#sh-submit2'); if (b2) { b2.textContent = done ? '🎉' : '채점'; b2.disabled = !st || st.phase !== 'open' || done; }
     return;
   }
-  const same = !!sh.sub && shSame(sh.sub, shNormAns(sh.ans));
-  const stt = $('#sh-status'); if (stt) stt.textContent = same ? '제출 완료' : n ? '아직 제출 전이에요 · 한 번만 낼 수 있어요' : '';
-  const b = $('#sh-submit'); if (b) { b.textContent = sh.sub ? '제출 완료 ✔' : '제출하기'; b.classList.toggle('done', !!sh.sub); b.disabled = !st || st.phase !== 'open' || !!sh.over || !!sh.sub; }
-  const b2 = $('#sh-submit2'); if (b2) { b2.textContent = sh.sub ? '제출 ✔' : '제출'; b2.disabled = !st || st.phase !== 'open' || !!sh.over || !!sh.sub; }
+  const same = !!sh.sub && shSame(sh.sub, shNormAns(sh.ans)), col = !!S.meta.collect, sub = !!sh.sub, lock = col ? same : sub;   // 결과 모으기는 고친 뒤 다시 낼 수 있어요
+  const stt = $('#sh-status'); if (stt) stt.textContent = col ? (same ? '제출했어요 · 고치면 다시 낼 수 있어요' : sub ? '고친 내용은 아직 제출 전이에요' : n ? '다 쓰고 제출하기를 눌러요' : '') : same ? '제출 완료' : n ? '아직 제출 전이에요 · 한 번만 낼 수 있어요' : '';
+  const chip = $('#s-chip'); if (chip && col) chip.textContent = sub ? '제출함 ✓' : '';
+  const b = $('#sh-submit'); if (b) { b.textContent = !sub ? '제출하기' : col && !same ? '고친 내용 다시 제출' : '제출 완료 ✔'; b.classList.toggle('done', sub && (!col || same)); b.disabled = !st || st.phase !== 'open' || !!sh.over || lock; }
+  const b2 = $('#sh-submit2'); if (b2) { b2.textContent = !sub ? '제출' : col && !same ? '다시 제출' : '제출 ✔'; b2.disabled = !st || st.phase !== 'open' || !!sh.over || lock; }
 }
 async function shRetrySubmit() {   // 재도전: 제출하면 바로 채점 → 틀린 문제만 남아요
   const sh = S.sh, st = S.state; if (!sh || !st || st.phase !== 'open') return;
@@ -3372,9 +3480,20 @@ async function shEvalSubmit() {   // 평가: 한 번만 제출 → 바로 채점
   u[`${base}/tries`] = 1; u[`sheetAns/${S.pid}`] = { a, t: TS, n };
   try { await db.ref(`quizboard/${S.code}`).update(u); toast('제출했어요'); } catch (e) { toast('제출하지 못했어요. 연결을 확인해 주세요.'); }
 }
+async function shColSubmit() {   // 결과 모으기: 점수 없이 쓴 내용만 내요. 고치면 다시 낼 수 있어요
+  const sh = S.sh, st = S.state; if (!sh || !st || st.phase !== 'open') return;
+  const a = shNormAns(sh.ans), n = Object.keys(a).length;
+  if (!n) return toast('아직 쓴 칸이 없어요');
+  if (sh.sub && shSame(sh.sub, a)) return toast('이미 제출했어요');
+  try { await db.ref(`quizboard/${S.code}/sheetAns/${S.pid}`).set({ a, t: TS, n }); toast(`제출했어요 · ${n}칸`); } catch (e) { toast('제출하지 못했어요. 연결을 확인해 주세요.'); }
+}
+function shCollectDoneHTML() {
+  const n = S.sh && S.sh.sub ? Object.keys(S.sh.sub).length : 0;
+  return `<div class="card center">${ic(n ? 'check' : 'wait')}<h2>${n ? '제출 완료!' : '마감됐어요'}</h2><p class="muted" style="font-size:18px">${n ? `쓴 내용 ${n}칸이 선생님께 전달됐어요.` : '제출한 내용이 없어요. 선생님께 말씀드려 주세요.'}</p></div>`;
+}
 async function shSubmit(force) {
   if (S.meta && S.meta.retry) return force ? undefined : shRetrySubmit();
-  if (!force) return shEvalSubmit();
+  if (!force) return S.meta && S.meta.collect ? shColSubmit() : shEvalSubmit();
   const sh = S.sh, st = S.state; if (!sh || !st || (st.phase !== 'open' && !force)) return;
   const a = shNormAns(sh.ans);
   if (sh.sub && shSame(sh.sub, a)) return;
